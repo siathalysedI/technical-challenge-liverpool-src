@@ -9,7 +9,7 @@ Referencia de máximo nivel que siguen los equipos de Backend, Full Stack y DevO
 - Servicio de pedidos en Cloud Run: hexagonal con DDD; puertos REST, persistencia y publicación; versión optimista en cambios de estado (409) e Idempotency-Key en la creación.
 - MongoDB Atlas (M0 en el ambiente de evaluación): colección de pedidos y colección de outbox en la misma transacción; índices para búsqueda por cliente, estado y rango de fechas; shard key propuesto para temporada alta: cliente como unidad natural de acceso (los pedidos de un mismo cliente conviven en el mismo shard y las búsquedas habituales quedan acotadas).
 - Relay de outbox: job en Cloud Run que lee la outbox, publica en Pub/Sub y marca publicado tras la confirmación del broker; métrica de retraso alertada.
-- Pub/Sub: temas de pedido (pedido-creado, estado-cambiado), suscripciones por consumidor y dead-letter topics con política declarada en Terraform.
+- Pub/Sub: temas de pedido (`pedidos.creado`, `pedidos.estado-cambiado`), suscripciones por consumidor y dead-letter topic `pedidos-evento-dlq` con política declarada en Terraform.
 - Consumidores: notificaciones, vista de inventario para tiendas y sincronización hacia el POS del proveedor a través del adaptador de anti-corrupción; todos idempotentes por identificador de evento y por versión del agregado para preservar el orden por pedido.
 - Secret Manager para credenciales y cadenas de conexión; Artifact Registry para las imágenes; service accounts con permiso mínimo.
 - Observabilidad: Cloud Logging con logs estructurados y correlación por id de pedido; OpenTelemetry con trazas que cruzan desde la petición REST hasta la publicación del evento y el consumo; Cloud Monitoring con SLOs de latencia y throughput y alertas con runbook.

@@ -1,0 +1,482 @@
+openapi: 3.1.0
+info:
+  title: API de Pedidos — Comercio Unificado Liverpool
+  version: 1.0.0
+  description: |
+    Contrato de la API REST del servicio de pedidos. Es la fuente de verdad del
+    ciclo de vida del pedido: creación (app y web), consulta, búsqueda paginada y
+    cambios de estado válidos. Los canales de front y operación se alinean a este
+    documento; se publica antes que el código y su deriva se detiene en el pipeline.
+
+    Autenticación: OAuth2 sobre OIDC. El acceso llega como bearer JWT emitido por el
+    proveedor de identidad (Identity Platform o el IdP de Liverpool). El borde valida
+    firma, emisor, audiencia y expiración, y exige el scope correspondiente a cada
+    operación. La máquina de estados autorizada es:
+    CREADO → PAGADO → EN_PREPARACION → LISTO_PARA_RECOGER → ENTREGADO;
+    CREADO o PAGADO → CANCELADO. Cualquier otra transición se rechaza con 422.
+
+    Errores: todos los cuerpos de error siguen application/problem+json (RFC 7807).
+
+servers:
+  - url: https://api.liverpool-pedidos.example
+    description: Entorno de referencia (el despliegue real se resuelve por ambiente).
+
+security:
+  - oidc: []
+
+tags:
+  - name: pedidos
+    description: Operaciones sobre el agregado Pedido.
+
+paths:
+  /pedidos:
+    post:
+      tags: [pedidos]
+      operationId: crearPedido
+      summary: Crea un pedido
+      description: |
+        Crea un pedido a partir de cliente, canal, tienda opcional y sus líneas.
+        La creación es idempotente: el encabezado Idempotency-Key identifica la
+        intención del cliente. Reenviar la misma clave con el mismo cuerpo devuelve
+        la misma respuesta (201) sin generar un pedido duplicado; reenviarla con un
+        cuerpo distinto es una colisión y se responde 409.
+      security:
+        - oidc: [pedidos:write]
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PedidoCreacion'
+            examples:
+              recogida-en-tienda:
+                summary: Pedido recogido en tienda desde la app
+                value:
+                  clienteId: "c-104820"
+                  canal: APP
+                  tiendaId: "t-0231"
+                  lineas:
+                    - sku: "1801234567890"
+                      cantidad: 1
+                      precio: 1299.00
+                    - sku: "1809876543210"
+                      cantidad: 2
+                      precio: 499.50
+      responses:
+        '201':
+          description: Pedido creado.
+          headers:
+            Location:
+              description: URI del pedido resultante.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pedido'
+        '400':
+          $ref: '#/components/responses/ValidacionFallida'
+        '409':
+          description: |
+            La Idempotency-Key ya se usó con un cuerpo distinto al actual. No se crea
+            ningún pedido; el cliente debe leer el recurso existente o usar una clave nueva.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+
+    get:
+      tags: [pedidos]
+      operationId: buscarPedidos
+      summary: Busca pedidos con paginación
+      description: |
+        Búsqueda por cliente y rango de fechas (los casos de operación y de cliente
+        frecuentes), con filtros opcionales por estado. Devuelve un sobre paginado.
+        Los parámetros fechaDesde/fechaHasta acotan creadoEn; clienteId es el eje de
+        la consulta y coincide con la shard key del almacén.
+      security:
+        - oidc: [pedidos:read]
+      parameters:
+        - name: clienteId
+          in: query
+          required: true
+          description: Cliente dueño de los pedidos buscados.
+          schema:
+            type: string
+        - name: estado
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/Estado'
+        - name: fechaDesde
+          in: query
+          required: false
+          description: Inferior (inclusive) del rango sobre creadoEn.
+          schema:
+            type: string
+            format: date-time
+        - name: fechaHasta
+          in: query
+          required: false
+          description: Superior (inclusive) del rango sobre creadoEn.
+          schema:
+            type: string
+            format: date-time
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Size'
+      responses:
+        '200':
+          description: Página de pedidos.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginaPedidos'
+        '400':
+          $ref: '#/components/responses/ValidacionFallida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+
+  /pedidos/{id}:
+    get:
+      tags: [pedidos]
+      operationId: obtenerPedido
+      summary: Consulta un pedido por su identificador
+      security:
+        - oidc: [pedidos:read]
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      responses:
+        '200':
+          description: Pedido encontrado.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pedido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+
+  /pedidos/{id}/estado:
+    patch:
+      tags: [pedidos]
+      operationId: cambiarEstadoPedido
+      summary: Cambia el estado de un pedido
+      description: |
+        Transición parcial de estado con concurrencia optimista. El llamador envía el
+        estado objetivo y la versión que leyó (versionEsperada). Si la versión vigente
+        del agregado es distinta, la escritura se rechaza con 409 para que el cliente
+        relea y decida; si la transición pedida no está autorizada por la máquina de
+        estados, se responde 422. Un cambio aceptado persiste estado y versión y deja
+        su evento en el outbox dentro de la misma transacción (ver AsyncAPI).
+      security:
+        - oidc: [pedidos:write]
+      parameters:
+        - $ref: '#/components/parameters/PedidoId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CambioEstado'
+      responses:
+        '200':
+          description: Estado actualizado; se devuelve el pedido con la versión vigente.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Pedido'
+        '404':
+          $ref: '#/components/responses/NoEncontrado'
+        '409':
+          description: |
+            Conflicto de versión: versionEsperada no coincide con la versión actual del
+            pedido (otra operación lo modificó antes). Releer y reintentar.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '422':
+          description: |
+            Transición inválida: el estado objetivo no es alcanzable desde el estado
+            actual según la máquina de estados autorizada.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/Problema'
+        '400':
+          $ref: '#/components/responses/ValidacionFallida'
+        '401':
+          $ref: '#/components/responses/NoAutenticado'
+        '403':
+          $ref: '#/components/responses/SinPermiso'
+
+components:
+  securitySchemes:
+    oidc:
+      type: oauth2
+      description: |
+        Token de acceso JWT (bearer) emitido bajo OIDC. El flujo authorizationCode
+        aplica a clientes interactivos; servicios internos usan clientCredentials con
+        su identidad de workload. Los scopes autorizables son pedidos:read y pedidos:write.
+      flows:
+        authorizationCode:
+          authorizationUrl: https://id.liverpool-pedidos.example/authorize
+          tokenUrl: https://id.liverpool-pedidos.example/token
+          scopes:
+            pedidos:read: Consultar pedidos.
+            pedidos:write: Crear pedidos y cambiar su estado.
+
+  parameters:
+    PedidoId:
+      name: id
+      in: path
+      required: true
+      description: Identificador del pedido.
+      schema:
+        type: string
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: true
+      description: |
+        Clave opaca generada por el cliente por cada intención de creación. Su presencia
+        hace segura la creación frente a reintentos de red.
+      schema:
+        type: string
+        minLength: 16
+        maxLength: 128
+      example: "a7f3c9e1-4b2d-4c88-9f0a-2d6e1c3b5a41"
+    Page:
+      name: page
+      in: query
+      required: false
+      description: Índice de página, desde cero.
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      description: Tamaño de página, acotado por el servicio.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+
+  schemas:
+    Canal:
+      type: string
+      description: Canal de origen del pedido. Un canal nuevo es un adaptador, no un cambio de esquema.
+      enum: [APP, WEB]
+
+    Estado:
+      type: string
+      description: Estado del ciclo de vida del pedido.
+      enum: [CREADO, PAGADO, EN_PREPARACION, LISTO_PARA_RECOGER, ENTREGADO, CANCELADO]
+
+    Tienda:
+      type: object
+      description: |
+        Tienda física donde se recoge el pedido, cuando aplica. Se referencia por
+        identificador: el maestro de tiendas es otro contexto y no se embebe aquí.
+      required: [id]
+      properties:
+        id:
+          type: string
+          example: "t-0231"
+        nombre:
+          type: string
+          example: "Liverpool Perisur"
+
+    Linea:
+      type: object
+      description: Línea del pedido. Se embebe en el pedido porque se lee y escribe junto con él.
+      required: [sku, cantidad, precio]
+      properties:
+        sku:
+          type: string
+          description: Identificador de catálogo. Producto y precio vigente se referencian, no se embeben.
+          example: "1801234567890"
+        cantidad:
+          type: integer
+          minimum: 1
+          example: 2
+        precio:
+          type: number
+          format: double
+          minimum: 0
+          description: Precio unitario capturado al crear; el pedido conserva el precio de su momento.
+          example: 499.50
+
+    PedidoCreacion:
+      type: object
+      description: Payload mínimo para crear un pedido. El estado inicial es CREADO y lo asigna el servicio.
+      required: [clienteId, canal, lineas]
+      properties:
+        clienteId:
+          type: string
+          example: "c-104820"
+        canal:
+          $ref: '#/components/schemas/Canal'
+        tiendaId:
+          type: string
+          description: Tienda de recogida, obligatoria por dominio cuando el pedido es para recoger.
+          example: "t-0231"
+        lineas:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Linea'
+
+    Pedido:
+      type: object
+      description: Representación completa del agregado Pedido.
+      required: [id, clienteId, canal, estado, lineas, version, creadoEn]
+      properties:
+        id:
+          type: string
+          example: "p-20261107-0001"
+        clienteId:
+          type: string
+          example: "c-104820"
+        canal:
+          $ref: '#/components/schemas/Canal'
+        estado:
+          $ref: '#/components/schemas/Estado'
+        tienda:
+          $ref: '#/components/schemas/Tienda'
+        lineas:
+          type: array
+          items:
+            $ref: '#/components/schemas/Linea'
+        total:
+          type: number
+          format: double
+          description: Suma de cantidad × precio; la calcula el servicio.
+          example: 2298.00
+        version:
+          type: integer
+          description: Versión optimista del agregado. Se lee y se reenvía en cambios de estado.
+          example: 1
+        creadoEn:
+          type: string
+          format: date-time
+          example: "2026-11-07T18:42:10Z"
+        actualizadoEn:
+          type: string
+          format: date-time
+
+    CambioEstado:
+      type: object
+      description: Transición solicitada con la versión que el llamador observó.
+      required: [estado, versionEsperada]
+      properties:
+        estado:
+          $ref: '#/components/schemas/Estado'
+        versionEsperada:
+          type: integer
+          description: Versión leída previamente; si ya no es la vigente, la operación devuelve 409.
+          example: 1
+
+    PaginaPedidos:
+      type: object
+      description: Sobre de paginación del resultado de búsqueda.
+      required: [content, page, size, totalElements, totalPages]
+      properties:
+        content:
+          type: array
+          items:
+            $ref: '#/components/schemas/Pedido'
+        page:
+          type: integer
+          description: Índice de página devuelta, desde cero.
+          example: 0
+        size:
+          type: integer
+          description: Tamaño de página aplicado.
+          example: 20
+        totalElements:
+          type: integer
+          description: Total de pedidos que cumplen los criterios.
+          example: 143
+        totalPages:
+          type: integer
+          description: Total de páginas disponibles.
+          example: 8
+
+    Problema:
+      type: object
+      description: Cuerpo de error conforme a application/problem+json (RFC 7807).
+      required: [type, title, status]
+      properties:
+        type:
+          type: string
+          description: URI que identifica la clase de error.
+          example: "https://api.liverpool-pedidos.example/errors/estado-invalido"
+        title:
+          type: string
+          description: Resumen legible del error.
+          example: "Transición de estado no autorizada"
+        status:
+          type: integer
+          description: Código HTTP.
+          example: 422
+        detail:
+          type: string
+          description: Instancia concreta del error.
+          example: "No se puede pasar de ENTREGADO a EN_PREPARACION."
+        instance:
+          type: string
+          example: "/pedidos/p-20261107-0001/estado"
+        errores:
+          type: array
+          description: Detalle por campo cuando aplica (validación).
+          items:
+            type: object
+            properties:
+              campo:
+                type: string
+                example: "lineas[0].cantidad"
+              mensaje:
+                type: string
+                example: "debe ser mayor o igual a 1"
+
+  responses:
+    ValidacionFallida:
+      description: La solicitud no pasa la validación de entrada.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    NoEncontrado:
+      description: El recurso no existe.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    NoAutenticado:
+      description: Falta el token o no es válido.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'
+    SinPermiso:
+      description: El token no tiene el scope requerido para la operación.
+      content:
+        application/problem+json:
+          schema:
+            $ref: '#/components/schemas/Problema'

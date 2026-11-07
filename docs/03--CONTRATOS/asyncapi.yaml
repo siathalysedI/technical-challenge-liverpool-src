@@ -1,0 +1,269 @@
+asyncapi: 3.0.0
+info:
+  title: Eventos de Pedidos — Comercio Unificado Liverpool
+  version: 1.0.0
+  description: |
+    Contrato de los eventos que publica el servicio de pedidos y que consumen
+    notificaciones, inventario y tiendas. Es la otra mitad del acuerdo publicado:
+    OpenAPI describe cómo entra la información; este documento describe cómo sale.
+
+    Entrega: los eventos se escriben en el outbox dentro de la misma transacción que
+    cambia el estado (ADR-003) y un relay los publica en Pub/Sub. La entrega es al menos
+    una vez y sin orden global: por eso cada mensaje trae la version del agregado y un
+    eventoId unico. El consumidor deduplica por eventoId y descarta o difiere una version
+    menor a la que ya proceso para el mismo pedido. Asi el orden que se sostiene es el de
+    cada pedido, que es el unico orden que percibe el negocio.
+
+    Sobre comun: todo evento comparte el envoltorio definedo en el esquema Envelope
+    (eventoId, tipoEvento, pedidoId, version, ocurrioEn) y transporta su contenido en
+    data. Un tipo de evento nuevo agrega un mensaje, no un envoltorio nuevo.
+
+servers:
+  pubsub:
+    host: pubsub.googleapis.com
+    protocol: googlepubsub
+    description: |
+      Pub/Sub del proyecto liverpool-princ-eng-exam. Cada canal corresponde a un
+      topico; los consumidores se enganchan con suscripciones propias.
+
+channels:
+  pedidoCreado:
+    address: pedidos.creado
+    title: Pedido creado
+    description: |
+      Se emite una sola vez, cuando el pedido queda persistido con estado CREADO.
+      Notificaciones dan la bienvenida y dan de alta el seguimiento; inventario y
+      tiendas se enteran de que existe un pedido nuevo.
+    messages:
+      pedidoCreado:
+        $ref: '#/components/messages/PedidoCreado'
+
+  pedidoEstadoCambiado:
+    address: pedidos.estado-cambiado
+    title: Cambio de estado del pedido
+    description: |
+      Se emite en cada transicion valida (pagos, preparacion, recogida, entrega o
+      cancelacion). Es el evento que ordena la operacion: el consumidor lo aplica solo
+      si su version es mayor que la ultima procesada para ese pedido.
+    messages:
+      estadoCambiado:
+        $ref: '#/components/messages/EstadoCambiado'
+
+  pedidoEventoDlq:
+    address: pedidos-evento-dlq
+    title: Dead-letter de eventos de pedido
+    description: |
+      Topico de descarte. Cuando una suscripcion agota su politica de reintentos sin
+      procesar un mensaje, Pub/Sub lo mueve aqui en lugar de perderlo o reintentar sin
+      fin. No es un flujo de negocio: es evidencia de un fallo que un runbook atiende,
+      con alerta en Cloud Monitoring (ver ADR-003 e infra/terraform/pubsub.tf).
+
+      Politica de reintentos de la suscripcion (maxAttempts y backoff) se declaran en
+      Terraform y se reflejan en x-google-pubsub. Despues de maxAttempts sin exito, el
+      mensaje se envia a este dead-letter segun la configuracion deadLetterPolicy de la
+      suscripcion, cuyo deadLetterTopic es pedidos-evento-dlq.
+    x-google-pubsub:
+      topic: pedidos-evento-dlq
+      retryPolicy:
+        maxAttempts: 5
+        backoff:
+          type: exponential
+          initialDelay: 10s
+          maxDelay: 5m
+          multiplier: 2
+      retention: 7d
+    messages:
+      pedidoCreado:
+        $ref: '#/components/messages/PedidoCreado'
+      estadoCambiado:
+        $ref: '#/components/messages/EstadoCambiado'
+
+operations:
+  publicarPedidoCreado:
+    action: send
+    channel:
+      $ref: '#/channels/pedidoCreado'
+    summary: El servicio de pedidos publica el alta del pedido via el relay de outbox.
+    messages:
+      - $ref: '#/channels/pedidoCreado/messages/pedidoCreado'
+
+  publicarEstadoCambiado:
+    action: send
+    channel:
+      $ref: '#/channels/pedidoEstadoCambiado'
+    summary: El servicio de pedidos publica cada cambio de estado via el relay de outbox.
+    messages:
+      - $ref: '#/channels/pedidoEstadoCambiado/messages/estadoCambiado'
+
+  consumirParaNotificaciones:
+    action: receive
+    channel:
+      $ref: '#/channels/pedidoCreado'
+    summary: Notificaciones consume PedidoCreado para dar de alta el seguimiento y avisar al cliente.
+    messages:
+      - $ref: '#/channels/pedidoCreado/messages/pedidoCreado'
+
+  consumirInventarioYTiendas:
+    action: receive
+    channel:
+      $ref: '#/channels/pedidoEstadoCambiado'
+    summary: |
+      Inventario, tiendas y el adaptador anti-corrupcion hacia el POS consumen
+      EstadoCambiado. Cada consumidor es idempotente por eventoId y respeta la version.
+    messages:
+      - $ref: '#/channels/pedidoEstadoCambiado/messages/estadoCambiado'
+
+components:
+  messages:
+    PedidoCreado:
+      name: pedidoCreado
+      title: PedidoCreado
+      summary: Envoltorio de un pedido recién creado.
+      contentType: application/json
+      correlationId:
+        description: Se usa el eventoId para correlacionar publicación y consumo.
+        location: $message.payload#/eventoId
+      payload:
+        $ref: '#/components/schemas/PedidoCreado'
+      examples:
+        - payload:
+            eventoId: "e-3f1a-9c22"
+            tipoEvento: PedidoCreado
+            pedidoId: "p-20261107-0001"
+            version: 1
+            ocurrioEn: "2026-11-07T18:42:11Z"
+            data:
+              clienteId: "c-104820"
+              canal: APP
+              estado: CREADO
+              tiendaId: "t-0231"
+              lineas:
+                - sku: "1801234567890"
+                  cantidad: 1
+                  precio: 1299.00
+                - sku: "1809876543210"
+                  cantidad: 2
+                  precio: 499.50
+
+    EstadoCambiado:
+      name: estadoCambiado
+      title: EstadoCambiado
+      summary: Envoltorio de una transicion de estado de un pedido.
+      contentType: application/json
+      correlationId:
+        description: Se usa el eventoId para correlacionar publicación y consumo.
+        location: $message.payload#/eventoId
+      payload:
+        $ref: '#/components/schemas/EstadoCambiado'
+      examples:
+        - payload:
+            eventoId: "e-7b20-4d15"
+            tipoEvento: EstadoCambiado
+            pedidoId: "p-20261107-0001"
+            version: 3
+            ocurrioEn: "2026-11-07T20:05:40Z"
+            data:
+              estadoAnterior: PAGADO
+              estadoNuevo: EN_PREPARACION
+              tiendaId: "t-0231"
+
+  schemas:
+    Envelope:
+      type: object
+      description: Sobre comun a todo evento de pedido. Los demas mensajes lo extienden.
+      required: [eventoId, tipoEvento, pedidoId, version, ocurrioEn, data]
+      properties:
+        eventoId:
+          type: string
+          description: Identificador unico del evento; el consumidor deduplica por aqui.
+          example: "e-3f1a-9c22"
+        tipoEvento:
+          type: string
+          description: Nombre del tipo de evento; permite enrutar sin abrir data.
+          enum: [PedidoCreado, EstadoCambiado]
+        pedidoId:
+          type: string
+          description: Pedido al que pertenece el evento; es la unidad de orden.
+          example: "p-20261107-0001"
+        version:
+          type: integer
+          description: |
+            Version optimista del agregado en el momento del evento. El consumidor la
+            compara con la ultima que proceso para este pedidoId y descarta la menor.
+          example: 1
+        ocurrioEn:
+          type: string
+          format: date-time
+          description: Momento en que ocurrio el cambio de estado, no cuando se publico.
+          example: "2026-11-07T18:42:11Z"
+
+    Linea:
+      type: object
+      required: [sku, cantidad, precio]
+      properties:
+        sku:
+          type: string
+          example: "1801234567890"
+        cantidad:
+          type: integer
+          minimum: 1
+          example: 2
+        precio:
+          type: number
+          format: double
+          minimum: 0
+          example: 499.50
+
+    PedidoCreado:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              description: Instantanea del pedido al crearse. Es la carga util para downstream.
+              required: [clienteId, canal, estado, lineas]
+              properties:
+                clienteId:
+                  type: string
+                  example: "c-104820"
+                canal:
+                  type: string
+                  enum: [APP, WEB]
+                  example: APP
+                estado:
+                  type: string
+                  const: CREADO
+                  description: Siempre CREADO; es el estado inicial.
+                tiendaId:
+                  type: string
+                  description: Tienda de recogida cuando el pedido es para retirar en tienda.
+                  example: "t-0231"
+                lineas:
+                  type: array
+                  minItems: 1
+                  items:
+                    $ref: '#/components/schemas/Linea'
+
+    EstadoCambiado:
+      allOf:
+        - $ref: '#/components/schemas/Envelope'
+        - type: object
+          properties:
+            data:
+              type: object
+              description: Transicion concreta. Se lleva ambos estados para que el consumidor no dependa del anterior.
+              required: [estadoAnterior, estadoNuevo]
+              properties:
+                estadoAnterior:
+                  type: string
+                  enum: [CREADO, PAGADO, EN_PREPARACION, LISTO_PARA_RECOGER, ENTREGADO, CANCELADO]
+                  example: PAGADO
+                estadoNuevo:
+                  type: string
+                  enum: [CREADO, PAGADO, EN_PREPARACION, LISTO_PARA_RECOGER, ENTREGADO, CANCELADO]
+                  example: EN_PREPARACION
+                tiendaId:
+                  type: string
+                  description: Se repite en transiciones que afectan la operacion de tienda (preparacion, recogida).
+                  example: "t-0231"

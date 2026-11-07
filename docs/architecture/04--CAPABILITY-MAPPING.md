@@ -23,7 +23,7 @@ Tres niveles: L1 dominio de negocio, L2 capacidad, L3 actividad operativa. El ni
 | Crear pedido | Registro con cliente, canal, líneas (sku, cantidad, precio) y tienda de entrega o recolección. | POST /pedidos con Idempotency-Key; evento PedidoCreado. |
 | Consultar pedido | Lectura por identificador único. | GET /pedidos/{id}. |
 | Buscar pedidos | Búsqueda por cliente, estado y rango de fechas, con paginación. | GET /pedidos?cliente=&estado=&desde=&hasta= con índices MongoDB. |
-| Cambiar estado | Transiciones válidas: Creado, Pagado, En preparación, Listo para recoger, Entregado; Cancelado desde Creado o Pagado. Cualquier otra transición se rechaza. | PUT /pedidos/{id}/estado con versión optimista (409); evento EstadoCambiado. |
+| Cambiar estado | Transiciones válidas: Creado, Pagado, En preparación, Listo para recoger, Entregado; Cancelado desde Creado o Pagado. Cualquier otra transición se rechaza. | PATCH /pedidos/{id}/estado con versión optimista (409); evento EstadoCambiado. |
 | Notificar cambio | Publicación confiable del evento para consumidores externos. | Outbox en la misma transacción; Pub/Sub; consumidor con dead-letter topic. |
 
 ## Matriz de madurez breve
