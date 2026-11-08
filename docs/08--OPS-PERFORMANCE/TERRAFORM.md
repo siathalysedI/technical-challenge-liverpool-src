@@ -136,5 +136,5 @@ terraform validate              # "Success! The configuration is valid."
 ```
 
 `terraform plan` contra la API real quedó a la espera de la sesión autenticada
-del owner; el `init` completo y el `plan` con credenciales viven fuera de este
+del operador; el `init` completo y el `plan` con credenciales viven fuera de este
 commit por política (sin credenciales en máquina de trabajo).

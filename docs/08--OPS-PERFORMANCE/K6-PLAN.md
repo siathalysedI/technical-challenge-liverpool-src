@@ -3,7 +3,7 @@
 La corrida corta que pide el examen (Acta 5): un escenario de lectura y uno de
 escritura contra el servicio desplegado, con umbrales amarrados a los SLOs de
 `docs/architecture/10--SLOS.md` y diagnóstico esperado de cuellos de botella.
-k6 2.3 ya está instalado en la máquina del owner; este documento es el plan y el
+k6 2.3 ya está instalado en la máquina de desarrollo; este documento es el plan y el
 script listo para ejecutar — el resultado real se anexa cuando el servicio esté
 de pie (sección "Resultados" al final).
 

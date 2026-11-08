@@ -71,12 +71,12 @@ La alerta del Acta, concretada en la política que implementa la tabla de
   14,4× de quema; esta política es la simplificación del challenge (5 min) y el
   workbook de SRE es la referencia para re-escribirla multi-ventana cuando haya
   presupuesto de error real.
-- **Canal:** notificación por email al owner durante el examen (canal
+- **Canal:** notificación por email al equipo de operación durante la evaluación (canal
   `ops-owner-email`); Slack/PagerDuty se enlazan igual sobre el mismo canal.
 - **Escalada:** la alerta abre el `RUNBOOK.md`; no se auto-mitiga.
 - **Compañeras (mínimas, mismo archivo):** tasa de error 5xx > 1 %/5 min (la
   definición de falla del SLO), cola del DLQ `pedidos-evento-dlq` > 0 mensajes
-  (evidencia de eventos que nadie ackéa — GUARDRAILS del outbox), y antigüedad
+  (evidencia de eventos que nadie ackéa — garantías del outbox), y antigüedad
   máxima de registro `PENDIENTE` en outbox > 60 s (relay atascado, el punto 3 del
   diagnóstico de `K6-PLAN.md`).
 
