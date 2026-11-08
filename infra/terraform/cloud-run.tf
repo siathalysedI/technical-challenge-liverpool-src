@@ -5,8 +5,8 @@
 
 locals {
   # En Artifact Registry el atributo exportado `name` es la URL del repositorio.
-  backend_image  = "${google_artifact_registry_repository.pedidos.name}/backend:${var.backend_image_tag}"
-  frontend_image = "${google_artifact_registry_repository.pedidos.name}/frontend:${var.frontend_image_tag}"
+  backend_image  = "us-central1-docker.pkg.dev/liverpool-princ-eng-exam/pedidos/backend:${var.backend_image_tag}"
+  frontend_image = "us-central1-docker.pkg.dev/liverpool-princ-eng-exam/pedidos/frontend:${var.frontend_image_tag}"
 }
 
 resource "google_cloud_run_v2_service" "backend" {
@@ -108,7 +108,7 @@ resource "google_cloud_run_v2_service" "frontend" {
       resources {
         limits = {
           cpu    = "1"
-          memory = "256Mi"
+          memory = "512Mi"
         }
       }
     }
