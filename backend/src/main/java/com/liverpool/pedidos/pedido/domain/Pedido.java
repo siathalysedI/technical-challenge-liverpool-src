@@ -67,6 +67,26 @@ public final class Pedido {
         return pedido;
     }
 
+    /**
+     * Reconstrucción desde el almacén: el agregado vuelve tal como quedó guardado,
+     * con sus eventos ya entregados al outbox (por eso no se registran pendientes).
+     */
+    public static Pedido reconstituir(String id, String clienteId, Canal canal, String tiendaId,
+                                      EstadoPedido estado, List<LineaPedido> lineas, long version,
+                                      Instant creadoEn, Instant actualizadoEn) {
+        if (lineas == null || lineas.isEmpty()) {
+            throw new IllegalArgumentException("el pedido necesita al menos una línea");
+        }
+        if (version < 1) {
+            throw new IllegalArgumentException("la versión reconstruida debe ser al menos 1: " + version);
+        }
+        Pedido pedido = new Pedido(id, clienteId, canal, tiendaId, lineas, creadoEn);
+        pedido.estado = Objects.requireNonNull(estado, "el pedido reconstruido necesita estado");
+        pedido.version = version;
+        pedido.actualizadoEn = Objects.requireNonNull(actualizadoEn, "el pedido necesita actualizadoEn");
+        return pedido;
+    }
+
     public void pagar(Instant cuando) {
         irA(EstadoPedido.PAGADO, cuando);
     }

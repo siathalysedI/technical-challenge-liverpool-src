@@ -279,4 +279,21 @@ class PedidoTest {
         pedido.vaciarEventosPendientes();
         assertThat(pedido.eventosPendientes()).isEmpty();
     }
+
+    @Test
+    void reconstituirDevuelveElAgregadoComoQuedoGuardado() {
+        Pedido pedido = Pedido.reconstituir("p-rec", "c-9", Canal.WEB, null,
+                EstadoPedido.EN_PREPARACION, lineasEjemplo(), 3L, T0, T1);
+        assertThat(pedido.estado()).isEqualTo(EstadoPedido.EN_PREPARACION);
+        assertThat(pedido.version()).isEqualTo(3L);
+        assertThat(pedido.actualizadoEn()).isEqualTo(T1);
+        assertThat(pedido.eventosPendientes()).isEmpty();
+    }
+
+    @Test
+    void reconstituirRechazaVersionesImposibles() {
+        assertThatThrownBy(() -> Pedido.reconstituir("p-mala", "c-9", Canal.WEB, null,
+                EstadoPedido.CREADO, lineasEjemplo(), 0L, T0, T1))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
 }

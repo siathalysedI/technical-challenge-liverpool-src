@@ -34,6 +34,13 @@ class ArquitecturaTest {
             .because("los adaptadores dependen de los puertos, nunca al revés");
 
     @ArchTest
+    static final ArchRule laEntradaNoTocaLasSalidas = noClasses()
+            .that().resideInAPackage("..pedido.adapter.in..")
+            .should().dependOnClassesThat().resideInAPackage("..pedido.adapter.out..")
+            .because("REST y Pub/Sub del lado de entrada hablan con los puertos de aplicación; "
+                    + "Mongo y el broker entran solo por el cableado de configuración");
+
+    @ArchTest
     static final ArchRule capasSinCiclos = slices()
             .matching("com.liverpool.pedidos.pedido.(*)..")
             .should().beFreeOfCycles();

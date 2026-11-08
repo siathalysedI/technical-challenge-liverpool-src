@@ -1,6 +1,9 @@
 # Java / Maven
 target/
-out/
+# out/ solo como carpeta de salida del IDE en la raíz; los paquetes Java
+# legitimos llamados out (adapter/out en Maven) deben versionarse.
+/out/
+backend/out/
 build/
 
 # IDE

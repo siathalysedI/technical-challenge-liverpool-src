@@ -1,0 +1,8 @@
+# Perfil cloud: las cadenas y el emisor los inyecta Terraform como variables de
+# entorno leídas de Secret Manager; aquí solo se mapean.
+spring:
+  security:
+    oauth2:
+      resourceserver:
+        jwt:
+          issuer-uri: ${JWT_ISSUER_URI}

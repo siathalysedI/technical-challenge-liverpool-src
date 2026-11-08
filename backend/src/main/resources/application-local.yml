@@ -1,0 +1,13 @@
+# Perfil local: el servicio arranca sin dependencias externas. Mongo es el
+# contenedor de docker-compose (fila 18 del maestro); el driver conecta al primer
+# uso, no al arrancar. Pub/Sub sin proyecto: el relay no se crea. Sin emisor OIDC:
+# el borde queda abierto solo aquí —en cloud esa rama no existe.
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/pedidos
+      database: pedidos
+
+pedidos:
+  pubsub:
+    project-id: ""

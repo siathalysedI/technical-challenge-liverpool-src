@@ -21,11 +21,47 @@
     <java.version>17</java.version>
     <archunit.version>1.5.1</archunit.version>
     <jacoco.version>0.8.16</jacoco.version>
+    <google-cloud-bom.version>26.83.0</google-cloud-bom.version>
   </properties>
 
   <!-- El núcleo no depende de Spring ni de MongoDB (ADR-002). Los starters de
-       adaptación se declaran cuando llegan los adaptadores REST, Mongo y Pub/Sub. -->
+       adaptación —REST, Mongo y Pub/Sub— viven aquí declarados pero el dominio
+       sigue sin verlos: ArchUnit lo vigila en el build. El cliente de Pub/Sub se
+       toma del BOM de Google para no perseguir versiones sueltas; se evita
+       spring-cloud-gcp porque su ciclo de release no va parejo con este parent. -->
+  <dependencyManagement>
+    <dependencies>
+      <dependency>
+        <groupId>com.google.cloud</groupId>
+        <artifactId>libraries-bom</artifactId>
+        <version>${google-cloud-bom.version}</version>
+        <type>pom</type>
+        <scope>import</scope>
+      </dependency>
+    </dependencies>
+  </dependencyManagement>
+
   <dependencies>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-web</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-data-mongodb</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-validation</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.springframework.boot</groupId>
+      <artifactId>spring-boot-starter-oauth2-resource-server</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>com.google.cloud</groupId>
+      <artifactId>google-cloud-pubsub</artifactId>
+    </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
       <artifactId>junit-jupiter</artifactId>
@@ -46,6 +82,12 @@
 
   <build>
     <plugins>
+      <!-- Empaqueta el jar ejecutable con sus dependencias; el perfil de nube
+           (Cloud Run) arranca exactamente ese artefacto. -->
+      <plugin>
+        <groupId>org.springframework.boot</groupId>
+        <artifactId>spring-boot-maven-plugin</artifactId>
+      </plugin>
       <!-- Gate de la estrategia de pruebas (docs/architecture): cobertura de líneas
            del dominio >= 80 %. Se mide solo sobre el paquete del dominio; aplicación
            y adaptadores entran al gate cuando existen. -->

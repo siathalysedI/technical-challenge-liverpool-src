@@ -1,0 +1,30 @@
+# Todo valor de entorno llega por variable (Secret Manager inyectado por Terraform
+# en Cloud Run); en este archivo no hay ni habrá secretos ni hosts reales.
+spring:
+  application:
+    name: pedidos-service
+  data:
+    mongodb:
+      uri: ${MONGODB_URI}
+      database: ${MONGODB_DATABASE}
+      # Los índices declarados en los documentos se crean al arrancar, iguales en
+      # local (Docker) y en Atlas —docs/architecture/08--MODELO-MONGO.md.
+      auto-index-creation: true
+  task:
+    scheduling:
+      pool:
+        size: 2
+
+server:
+  # Cloud Run inyecta PORT; local cae en 8080.
+  port: ${PORT:8080}
+
+pedidos:
+  pubsub:
+    # Sin proyecto no se instancian el publicador ni el relay: así el servicio
+    # arranca en local sin broker y el outbox queda a la vista para el runbook.
+    project-id: ${PUBSUB_PROJECT_ID:}
+
+logging:
+  level:
+    root: info

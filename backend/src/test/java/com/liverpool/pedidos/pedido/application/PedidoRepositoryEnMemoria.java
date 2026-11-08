@@ -2,7 +2,9 @@ package com.liverpool.pedidos.pedido.application;
 
 import com.liverpool.pedidos.pedido.domain.Pedido;
 
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -21,6 +23,21 @@ class PedidoRepositoryEnMemoria implements PedidoRepository {
     @Override
     public Optional<Pedido> buscar(String id) {
         return Optional.ofNullable(guardados.get(id)).map(Guardado::pedido);
+    }
+
+    @Override
+    public ResultadoBusqueda buscar(CriteriosBusqueda criterios, Pagina pagina) {
+        List<Pedido> coinciden = guardados.values().stream()
+                .map(Guardado::pedido)
+                .filter(pedido -> pedido.clienteId().equals(criterios.clienteId()))
+                .filter(pedido -> criterios.estado() == null || pedido.estado() == criterios.estado())
+                .filter(pedido -> criterios.fechaDesde() == null || !pedido.creadoEn().isBefore(criterios.fechaDesde()))
+                .filter(pedido -> criterios.fechaHasta() == null || !pedido.creadoEn().isAfter(criterios.fechaHasta()))
+                .sorted(Comparator.comparing(Pedido::creadoEn).reversed())
+                .toList();
+        int desde = pagina.indice() * pagina.tamano();
+        List<Pedido> ventana = coinciden.stream().skip(desde).limit(pagina.tamano()).toList();
+        return new ResultadoBusqueda(ventana, pagina, coinciden.size());
     }
 
     @Override

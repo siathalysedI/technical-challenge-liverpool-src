@@ -15,6 +15,13 @@ public interface PedidoRepository {
     Optional<Pedido> buscar(String id);
 
     /**
+     * Búsqueda paginada contra los índices de docs/architecture/08--MODELO-MONGO.md:
+     * cliente siempre, estado y rango de creadoEn cuando el llamador los trae.
+     * Resultados más recientes primero.
+     */
+    ResultadoBusqueda buscar(CriteriosBusqueda criterios, Pagina pagina);
+
+    /**
      * Guarda el pedido solo si la versión vigente coincide con versionEsperada.
      * Lanza ConflictoVersionException si otra operación avanzó la versión primero.
      */
