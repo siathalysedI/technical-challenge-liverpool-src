@@ -10,5 +10,6 @@ El entorno local se levanta con el `docker-compose.yml` de la raíz: Mongo en
 contenedor y el emulador de Pub/Sub, detrás de los mismos puertos de salida del
 servicio.
 
-Los archivos `.tf` llegan en la fase de infraestructura; las decisiones están en
-`docs/architecture/` y sus ADR.
+Los archivos `.tf` de `terraform/` declaran la plataforma; las decisiones están
+en `docs/architecture/` y sus ADR, y la operación (dev/prod, destroy, backend
+remoto) en `docs/08--OPS-PERFORMANCE/TERRAFORM.md`.

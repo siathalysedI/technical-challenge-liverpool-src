@@ -25,3 +25,7 @@ luego los contratos y al final la estrategia operativa.
 
 - `openapi.yaml` — API REST: creación idempotente, consulta, búsqueda paginada y cambio de estado con versión.
 - `asyncapi.yaml` — eventos `PedidoCreado` y `EstadoCambiado` sobre un sobre común, con su dead-letter.
+
+## Operación (`08--OPS-PERFORMANCE/`)
+
+- `TERRAFORM.md` — plataforma declarada en `infra/terraform/`: dev y prod, rotación de secretos, destroy y migración del estado.

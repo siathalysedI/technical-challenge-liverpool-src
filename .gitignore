@@ -18,6 +18,9 @@ dist/
 .terraform/
 *.tfstate*
 crash.log
+# El tfvars real puede traer valores iniciales; solo se versiona el example.
+terraform.tfvars
+*.tfplan
 
 # Entorno y sistema
 .env

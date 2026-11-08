@@ -1,0 +1,37 @@
+# Copiar a terraform.tfvars (nunca versionar el archivo real si contiene
+# valores iniciales de secretos). Los valores del ejemplo son los del proyecto
+# del examen; el resto se deja por defecto en variables.tf.
+
+project_id  = "liverpool-princ-eng-exam"
+region      = "us-central1"
+environment = "dev"
+
+# Nombres de los servicios y del registro (los mismos que usa cd.yml).
+backend_service_name  = "pedidos-service"
+frontend_service_name = "pedidos-frontend"
+ar_repository         = "pedidos"
+
+# Imagen inicial: el pipeline la reemplaza por el SHA en cada liberación
+# (ignore_changes en cloud-run.tf). Basta el tag del último build local.
+backend_image_tag  = "latest"
+frontend_image_tag = "latest"
+
+# Base y emisor que se inyectan al backend como variables de entorno.
+mongodb_database = "pedidos"
+jwt_issuer_uri   = "" # vacío en dev: el borde OIDC queda abierto y se advierte en el arranque
+
+# Escala: dev permite cero instancias; prod fija 1 para el p95 del SLO.
+min_instances = 0
+max_instances = 5
+
+# Repositorio habilitado en la federación de identidad del pipeline.
+github_repository = "siathalysedI/technical-challenge-liverpool-src"
+wif_pool_name     = "liverpool-pedidos-wif"
+
+# Versiones iniciales de los secretos. La cadena real de Atlas/Mongo y el
+# secreto del cliente OIDC se rotan después a mano:
+#   gcloud secrets versions add mongodb-uri --data-file=-
+#   gcloud secrets versions add oidc-client-secret --data-file=-
+# Dejar vacío mongodb_uri_initial si el valor entra solo por ese camino.
+mongodb_uri_initial        = "mongodb://localhost:27017/pedidos"
+oidc_client_secret_initial = ""
