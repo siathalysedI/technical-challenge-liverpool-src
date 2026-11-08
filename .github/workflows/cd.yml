@@ -1,0 +1,224 @@
+name: CD — Pedidos Liverpool (canario en Cloud Run)
+
+# Se dispara con el mismo push que CI y libera la imagen que CI acaba de publicar,
+# identificada por el SHA del commit. La escalera de tráfico sigue lo escrito en
+# docs/architecture/12--ESTRATEGIA-LIBERACION.md: revisión nueva desplegada sin
+# tráfico, sonda por su URL de etiqueta, 10 %, ventana, 50 %, ventana, y el salto a
+# 100 % pasa por la aprobación del ambiente `produccion`.
+#
+# `workflow_dispatch` es el camino de correcciones en temporada alta: se libera un
+# SHA concreto sin tocar master, saltando el congelamiento de abajo.
+
+on:
+  push:
+    branches: [master]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Commit de la imagen que se quiere liberar
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+# Un solo despliegue a la vez: dos escaleras de tráfico concurrentes se pisarían.
+concurrency:
+  group: cd-produccion
+  cancel-in-progress: false
+
+env:
+  PROJECT: liverpool-princ-eng-exam
+  REGION: us-central1
+  SERVICE: pedidos-service
+  BACKEND_IMAGE: us-central1-docker.pkg.dev/liverpool-princ-eng-exam/pedidos/backend
+
+jobs:
+  canario:
+    name: Revisión nueva con 10 y 50 por ciento
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      SHA: ${{ github.event.inputs.sha || github.sha }}
+      TAG: rev-${{ github.sha }}
+    outputs:
+      previa: ${{ steps.previa.outputs.revision }}
+      nueva: ${{ steps.etiqueta.outputs.revision }}
+    steps:
+      - name: Ventana de congelamiento de temporada alta
+        # Buen Fin (13-17 nov) y Navidad (20 dic - 6 ene): por push no pasa nada.
+        # En esas fechas solo van correcciones, y se liberan a mano con su SHA.
+        env:
+          EVENTO: ${{ github.event_name }}
+        run: |
+          hoy="${HOY:-$(date +%m-%d)}"
+          congelada=no
+          if [[ "$hoy" > "11-12" && "$hoy" < "11-18" ]]; then congelada=si; fi
+          if [[ "$hoy" > "12-19" || "$hoy" < "01-07" ]]; then congelada=si; fi
+          if [[ "$EVENTO" = push && "$congelada" = si ]]; then
+            echo "hoy=$hoy cae en ventana congelada: la liberación por push se detiene"
+            echo "una corrección justificada entra con workflow_dispatch y su SHA"
+            exit 1
+          fi
+          echo "hoy=$hoy — congelada=$congelada, se continúa"
+
+      - name: Autenticación federada contra GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SA }}
+
+      - name: Configuración de la CLI
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT }}
+
+      - name: Revisión servida hoy (destino del retroceso)
+        id: previa
+        run: |
+          revision=$(gcloud run services describe "$SERVICE" --region="$REGION" --format=json \
+            | jq -r '[.status.traffic[]? | select(has("tag") | not) | .revisionName] | first // empty')
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "retroceso hacia: ${revision:-no hay revisión servida todavía (primer despliegue)}"
+
+      - name: Desplegar la revisión nueva sin tráfico
+        run: |
+          gcloud run deploy "$SERVICE" \
+            --image="$BACKEND_IMAGE:$SHA" \
+            --region="$REGION" --platform=managed \
+            --no-traffic --tag="$TAG" --quiet
+
+      # La etiqueta da una URL propia (https://ETIQUETA---SERVICIO.a.run.app) por la
+      # que se sondea la revisión nueva aunque no esté sirviendo tráfico.
+      - name: Revisión y URL de la etiqueta
+        id: etiqueta
+        run: |
+          leida=$(gcloud run services describe "$SERVICE" --region="$REGION" --format=json \
+            | jq -r --arg tag "$TAG" '.status.traffic[]? | select(.tag == $tag) | "\(.revisionName) \(.url)"' | head -1)
+          revision=${leida%% *}
+          url=${leida##* }
+          if [[ -z "$revision" || -z "$url" || "$url" == "null" ]]; then
+            echo "la etiqueta $TAG no quedó registrada en el servicio: se corta antes de mover tráfico"
+            exit 1
+          fi
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "revisión $revision accesible en $url"
+
+      # Se pide la URL de la etiqueta sin credenciales. El filtro de seguridad del
+      # servicio contesta 401 con application/problem+json (o 403/200 según el perfil
+      # que arme Terraform en S9): eso ya prueba que la revisión arrancó y responde.
+      # Si la revisión no levanta, Cloud Run contesta 503 o no conecta, y se corta
+      # aquí, con la revisión vieja sirviendo el 100 %.
+      - name: Sonda por la URL de etiqueta (sin tráfico todavía)
+        env:
+          URL: ${{ steps.etiqueta.outputs.url }}
+        run: |
+          for i in $(seq 1 20); do
+            codigo=$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "$URL/pedidos" || echo 000)
+            case "$codigo" in
+              2*|401|403) echo "intento $i: borde vivo ($codigo)"; exit 0 ;;
+              *) echo "intento $i: respuesta $codigo"; sleep 3 ;;
+            esac
+          done
+          echo "la revisión nueva no contestó bien dentro de la ventana de sonda"
+          exit 1
+
+      - name: Tráfico al 10 por ciento
+        run: gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-tags="$TAG=10"
+
+      - name: Ventana de observación (30 minutos)
+        run: sleep 1800
+
+      - name: Sonda al cierre de la primera ventana
+        env:
+          URL: ${{ steps.etiqueta.outputs.url }}
+        run: |
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "$URL/pedidos" || echo 000)
+          case "$codigo" in
+            2*|401|403) echo "borde vivo ($codigo)" ;;
+            *) echo "respuesta $codigo al cierre de la ventana: no se sube al 50 %"; exit 1 ;;
+          esac
+          echo "Ventana del 10 % cerrada. Criterios de docs/architecture/12--ESTRATEGIA-LIBERACION.md antes del 50 %:" >> "$GITHUB_STEP_SUMMARY"
+          echo "- 5xx por debajo del 1 % de la revisión y p95 dentro del SLO (10--SLOS.md)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- pendientes de outbox sin crecimiento y cola de pedidos-evento-dlq estable" >> "$GITHUB_STEP_SUMMARY"
+          echo "Panel: http://console.cloud.google.com/run/details/$REGION:pedidos-service?project=$PROJECT" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tráfico al 50 por ciento
+        run: gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-tags="$TAG=50"
+
+      - name: Segunda ventana de observación (30 minutos)
+        run: sleep 1800
+
+      - name: Sonda al cierre de la segunda ventana
+        env:
+          URL: ${{ steps.etiqueta.outputs.url }}
+        run: |
+          codigo=$(curl -sS -o /dev/null -w '%{http_code}' -m 5 "$URL/pedidos" || echo 000)
+          case "$codigo" in
+            2*|401|403) echo "borde vivo ($codigo)" ;;
+            *) echo "respuesta $codigo al cierre de la segunda ventana: no se promueve"; exit 1 ;;
+          esac
+
+  promocion:
+    name: Cierre al 100 por ciento
+    needs: canario
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    # La aprobación requerida del ambiente es el registro de que alguien leyó el
+    # dashboard contra los criterios de 12--ESTRATEGIA-LIBERACION.md.
+    environment: produccion
+    env:
+      NUEVA: ${{ needs.canario.outputs.nueva }}
+    steps:
+      - name: Autenticación federada contra GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SA }}
+
+      - name: Configuración de la CLI
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT }}
+
+      # `--to-revisions` reemplaza el reparto completo y suelta la etiqueta de canario,
+      # para que no queden etiquetas con tráfico cobrando instancias mínimas.
+      - name: Tráfico al 100 por ciento
+        run: gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-revisions="$NUEVA=100"
+
+  retroceso:
+    name: Volver atrás si algo del canario falla
+    needs: [canario, promocion]
+    if: failure() && needs.canario.outputs.previa != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PREVIA: ${{ needs.canario.outputs.previa }}
+    steps:
+      - name: Autenticación federada contra GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SA }}
+
+      - name: Configuración de la CLI
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ env.PROJECT }}
+
+      # Solo mueve tráfico: la revisión nueva queda desplegada sin tráfico para
+      # inspeccionarla. No hay revert de schema (12--ESTRATEGIA-LIBERACION.md).
+      - name: Devolver el 100 por ciento a la revisión anterior
+        run: |
+          gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-revisions="$PREVIA=100"
+          echo "tráfico devuelto a $PREVIA"
