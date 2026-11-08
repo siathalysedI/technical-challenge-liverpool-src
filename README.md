@@ -31,7 +31,6 @@ rechaza. Errores en `application/problem+json` (RFC 7807).
 | `docs/architecture/` | Principios, cadena de valor, arquitectura de referencia, modelo Mongo, seguridad, SLOs, pruebas y liberación |
 | `docs/architecture/ADR-*` | Decisiones aceptadas: POS del proveedor o servicios propios, hexagonal con eventos, outbox e idempotencia |
 | `docs/03--CONTRATOS/` | OpenAPI 3.1 y AsyncAPI 3.0 del servicio: fuente de verdad canónica |
-| `docs/MAESTRO-RASTREO.md` | Dónde vive cada requisito: requisito → artefacto → archivo → líneas |
 | `backend/` | Servicio de pedidos: Maven, Java 17, Spring Boot 3 |
 | `frontend/` | Interfaz de operación: Vite, React, TypeScript |
 | `infra/` | Terraform de los recursos en GCP; el compose local vive en la raíz |

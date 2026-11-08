@@ -25,7 +25,3 @@ luego los contratos y al final la estrategia operativa.
 
 - `openapi.yaml` — API REST: creación idempotente, consulta, búsqueda paginada y cambio de estado con versión.
 - `asyncapi.yaml` — eventos `PedidoCreado` y `EstadoCambiado` sobre un sobre común, con su dead-letter.
-
-## Trazabilidad
-
-- `MAESTRO-RASTREO.md` — cada requisito del examen con su artefacto, archivo y líneas que lo resuelven.
