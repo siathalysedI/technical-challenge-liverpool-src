@@ -272,6 +272,24 @@ gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-revisions=
 gcloud run services update-traffic "$SERVICE" --region="$REGION" --remove-tags="$TAG"
 ```
 
+**Testcontainers bajo podman en macOS (ryuk).** El contenedor de recolección de recursos
+(ryuk) no arranca bajo podman: la API intenta montar el socket de la máquina y devuelve
+`500: operation not supported`. El fallo se propaga — Testcontainers interpreta que no hay
+Docker utilizable y **salta en silencio las 16 IT**, y el build termina `BUILD SUCCESS` con
+todo el frente de integración sin ejercitar. Es un verde que no demuestra nada, así que la
+corrida local de validación se hace desactivando el reaper:
+
+```bash
+export TESTCONTAINERS_RYUK_DISABLED=true
+cd backend && ./mvnw -B verify
+```
+
+El criterio para distinguir un verde real: en el bloque de failsafe tienen que aparecer
+`Tests run: 16, Failures: 0, Errors: 0, Skipped: 0`; si figura `Skipped: 16` la corrida no
+contó. En GitHub Actions esta variable no hace falta: ahí ryuk corre contra el daemon de
+Docker del runner. Sin ryuk la limpieza de contenedores queda en manos de quien corre la
+prueba: al terminar, `podman container prune -f` retira los mongo y emuladores huérfanos.
+
 ## 8. Qué no se ejercitó aquí
 
 - Ninguna corrida real en GitHub Actions ni en GCP: en esta máquina no hay runner ni
