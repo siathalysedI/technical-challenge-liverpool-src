@@ -32,3 +32,10 @@ luego los contratos y al final la estrategia operativa.
 - `K6-PLAN.md` — plan de carga (búsqueda + cambio de estado) con umbrales amarrados a los SLOs y diagnóstico anticipado de cuellos de botella.
 - `OBSERVABILIDAD.md` — logs JSON, trazas OpenTelemetry, política de alerta y dashboard de operaciones.
 - `RUNBOOK.md` — respuesta a la alerta: confirmar, diagnosticar (instancias/Mongo/outbox), mitigar y cerrar.
+- `X1-BUILD-VS-BUY.md` — motor de búsqueda de pedidos: cuándo construir sobre Mongo y cuándo comprar un buscador administrado, con costo y riesgo.
+- `X2-IA-GENERATIVA.md` — dónde tendría sentido IA generativa en el flujo de pedido: costo, latencia y tratamiento de datos personales.
+
+## Plan y evolución (`ROADMAP.md`, `MEJORAS.md`)
+
+- `ROADMAP.md` — qué queda antes de cerrar la entrega, qué sigue después y la deuda técnica identificada.
+- `MEJORAS.md` — mejoras priorizadas habilitadas por el diseño: Helm, recorte de dependencias, frontend, contratos, ambientes, canario automático, dashboard y micro-frontends.
