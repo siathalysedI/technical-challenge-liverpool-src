@@ -1,5 +1,7 @@
 package com.liverpool.pedidos.pedido.adapter.out.pubsub;
 
+import com.google.api.gax.core.NoCredentialsProvider;
+import com.google.api.gax.grpc.InstantiatingGrpcChannelProvider;
 import com.google.cloud.pubsub.v1.Publisher;
 import com.google.protobuf.ByteString;
 import com.google.pubsub.v1.PubsubMessage;
@@ -12,28 +14,38 @@ import org.springframework.stereotype.Component;
 
 import jakarta.annotation.PreDestroy;
 
+import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Adaptador del broker con el cliente nativo de Google (el BOM de Google lleva la
  * versión; spring-cloud-gcp quedó fuera por calendario de releases distinto al de
  * este parent). La publicación es bloqueante a propósito: el relay marca el
- * registro solo cuando el broker confirmó, así la entrega es al-menos-una-vez sin
- * falsos marcados. La clave de orden es el pedidoId —el orden que importa es el de
- * cada pedido— y la ordenación debe estar activada también en el tópico y la
- * suscripción que declara Terraform (S9).
+ * registro solo cuando el broker confirmó —se espera la confirmación del publish—,
+ * así la entrega es al-menos-una-vez sin falsos marcados. La clave de orden es el
+ * pedidoId —el orden que importa es el de cada pedido— y la ordenación debe estar
+ * activada también en el tópico y la suscripción que declara Terraform (S9).
+ *
+ * Con `pedidos.pubsub.emulator-host` apuntando al emulador local, el editor habla
+ * con él por canal sin TLS: mismo código, mismo contrato, distinto extremo.
  */
 @Component
 @ConditionalOnExpression("!'${pedidos.pubsub.project-id:}'.isEmpty()")
 public class PubSubPublicador implements PublicadorEventos {
 
+    private static final Duration ESPERA_CONFIRMACION = Duration.ofSeconds(10);
+
     private final String proyecto;
+    private final String emulador;
     private final ObjectMapper json = new ObjectMapper();
     private final Map<String, Publisher> editores = new ConcurrentHashMap<>();
 
-    public PubSubPublicador(@Value("${pedidos.pubsub.project-id}") String proyecto) {
+    public PubSubPublicador(@Value("${pedidos.pubsub.project-id}") String proyecto,
+                            @Value("${pedidos.pubsub.emulator-host:}") String emulador) {
         this.proyecto = proyecto;
+        this.emulador = emulador;
     }
 
     @Override
@@ -44,7 +56,7 @@ public class PubSubPublicador implements PublicadorEventos {
                     .setData(ByteString.copyFromUtf8(json.writeValueAsString(payload)))
                     .setOrderingKey(claveOrden)
                     .build();
-            editor.publish(mensaje);
+            editor.publish(mensaje).get(ESPERA_CONFIRMACION.toMillis(), TimeUnit.MILLISECONDS);
         } catch (Exception e) {
             throw new PublicacionFallo(topico, e);
         }
@@ -52,9 +64,17 @@ public class PubSubPublicador implements PublicadorEventos {
 
     private Publisher abrirEditor(String topico) {
         try {
-            return Publisher.newBuilder(TopicName.of(proyecto, topico))
-                    .setEnableMessageOrdering(true)
-                    .build();
+            Publisher.Builder constructor = Publisher.newBuilder(TopicName.of(proyecto, topico))
+                    .setEnableMessageOrdering(true);
+            if (!emulador.isBlank()) {
+                constructor.setEndpoint(emulador)
+                        .setCredentialsProvider(NoCredentialsProvider.create())
+                        .setChannelProvider(InstantiatingGrpcChannelProvider.newBuilder()
+                                .setEndpoint(emulador)
+                                .setChannelConfigurator(canal -> canal.usePlaintext())
+                                .build());
+            }
+            return constructor.build();
         } catch (Exception e) {
             throw new PublicacionFallo(topico, e);
         }

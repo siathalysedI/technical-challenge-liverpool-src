@@ -1,0 +1,17 @@
+# Perfil de las pruebas de integración. Los contenedores se declaran en cada
+# prueba y @ServiceConnection sustituye la URI de Mongo; estos valores solo
+# sostienen el arranque cuando el contenedor no está. El relay programado queda
+# lejos para que las pruebas decidan cuándo publicar.
+spring:
+  data:
+    mongodb:
+      uri: mongodb://localhost:27017/pedidos
+      database: pedidos
+      auto-index-creation: true
+
+pedidos:
+  pubsub:
+    project-id: ""
+    emulator-host: ""
+  outbox:
+    relay-cada-ms: 3600000
