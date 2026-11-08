@@ -29,3 +29,6 @@ luego los contratos y al final la estrategia operativa.
 ## Operación (`08--OPS-PERFORMANCE/`)
 
 - `TERRAFORM.md` — plataforma declarada en `infra/terraform/`: dev y prod, rotación de secretos, destroy y migración del estado.
+- `K6-PLAN.md` — plan de carga (búsqueda + cambio de estado) con umbrales amarrados a los SLOs y diagnóstico anticipado de cuellos de botella.
+- `OBSERVABILIDAD.md` — logs JSON, trazas OpenTelemetry, política de alerta y dashboard de operaciones.
+- `RUNBOOK.md` — respuesta a la alerta: confirmar, diagnosticar (instancias/Mongo/outbox), mitigar y cerrar.

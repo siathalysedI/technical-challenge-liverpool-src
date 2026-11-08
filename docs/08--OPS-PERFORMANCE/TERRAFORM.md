@@ -42,6 +42,12 @@ variables de entorno—, así que el mismo módulo sirve para dev y prod cambian
 - **DLQ con evidencia.** `pedidos-evento-dlq` retiene 30 días y la suscripción
   muere al DLQ a los 5 intentos —los números que revisa el runbook del outbox
   (ADR-003) y el paso de observación de `cd.yml`.
+- **Alertas y dashboard todavía no viven en este módulo.** La política de p95
+  del SLO, sus tres compañías y el dashboard (`08--OPS-PERFORMANCE/OBSERVABILIDAD.md`)
+  se crean por consola durante el examen; el HCL está documentado allí y su
+  hogar natural es un `monitoring-alerts.tf` en este módulo cuando el entorno
+  pase a prod. La excepción queda explícita: el resto de la plataforma sí está
+  declarada aquí.
 
 ## dev y prod
 
