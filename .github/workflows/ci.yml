@@ -1,0 +1,149 @@
+name: CI — Pedidos Liverpool
+
+# Dos gatillos, un mismo trabajo: la PR se valida sin publicar nada; el push a master
+# además construye y publica las imágenes en Artifact Registry. El despliegue corre en
+# cd.yml, que consume esas imágenes.
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  REGISTRY: us-central1-docker.pkg.dev
+  ARTIFACT_REPO: liverpool-princ-eng-exam/pedidos
+
+jobs:
+  backend:
+    name: Backend — compilar, probar y gate de cobertura
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: maven
+
+      # Un solo comando, todo el ciclo: surefire (unitarias de dominio y ArchUnit),
+      # failsafe en verify (Testcontainers con Mongo y emulador de Pub/Sub, y las de
+      # contrato) y el cierre con jacoco:check. Bajo 80 % de líneas del dominio el
+      # build se cae aquí, no después.
+      - name: Compilar, probar y cerrar el gate de cobertura
+        run: ./mvnw -B verify
+
+      - name: Cobertura medida, al resumen del trabajo
+        if: always()
+        run: |
+          csv=target/site/jacoco/jacoco.csv
+          test -f "$csv" \
+            && awk -F, 'NR>1 {m+=$8; c+=$9} END {printf "Líneas de dominio cubiertas: %.1f %% (gate 80 %%)\n", 100*c/(c+m)}' "$csv" >> "$GITHUB_STEP_SUMMARY" \
+            || echo "El build cayó antes de generar el informe de cobertura." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publicar informe de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-dominio
+          path: backend/target/site/jacoco
+          retention-days: 14
+
+  frontend:
+    name: Frontend — tipos, contrato y pruebas
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      # Sin `any` y sin deriva: se regeneran los tipos desde el OpenAPI del productor
+      # y cualquier diferencia con los committed rompe el build.
+      - name: Deriva de tipos contra el contrato
+        run: |
+          npm run gen:api
+          git diff --exit-code -- src/api/schema.d.ts
+
+      - name: Typecheck y build
+        run: npm run build
+
+      - name: Pruebas de componentes y hooks
+        run: npm run test
+
+  imagenes:
+    name: Imágenes a Artifact Registry
+    needs: [backend, frontend]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
+      WIF_PROVIDER: ${{ vars.WIF_PROVIDER }}
+      WIF_SA: ${{ vars.WIF_SA }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Variables de GCP presentes
+        run: |
+          faltan=()
+          [ -n "$WIF_PROVIDER" ] || faltan+=("WIF_PROVIDER")
+          [ -n "$WIF_SA" ] || faltan+=("WIF_SA")
+          [ -n "$API_BASE_URL" ] || faltan+=("API_BASE_URL")
+          if [ ${#faltan[@]} -gt 0 ]; then
+            echo "faltan variables de repositorio: ${faltan[*]}"
+            echo "sin ellas la imagen saldría con la API apuntando a otro lado; se detiene"
+            exit 1
+          fi
+
+      # Workload Identity Federation: el token OIDC de GitHub se intercambia por
+      # credenciales de corta duración. No hay JSON de cuenta de servicio en el repo
+      # ni en los secrets (docs/07--CI-CD/PIPELINE.md).
+      - name: Autenticación federada contra GCP
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.WIF_PROVIDER }}
+          service_account: ${{ vars.WIF_SA }}
+
+      - name: Configuración de la CLI
+        uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: liverpool-princ-eng-exam
+
+      - name: Docker contra Artifact Registry
+        run: gcloud auth configure-docker "$REGISTRY" --quiet
+
+      - name: Imagen del backend
+        run: |
+          imagen="$REGISTRY/$ARTIFACT_REPO/backend:$GITHUB_SHA"
+          docker build -t "$imagen" backend
+          docker push "$imagen"
+          docker inspect --format='{{index .RepoDigests 0}}' "$imagen" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Imagen del frontend
+        run: |
+          imagen="$REGISTRY/$ARTIFACT_REPO/frontend:$GITHUB_SHA"
+          docker build -t "$imagen" --build-arg VITE_API_BASE="$API_BASE_URL" frontend
+          docker push "$imagen"
+          docker inspect --format='{{index .RepoDigests 0}}' "$imagen" >> "$GITHUB_STEP_SUMMARY"
