@@ -13,7 +13,6 @@ import java.util.Objects;
  */
 public final class Money {
 
-    private static final BigInteger FACTOR_CENTAVOS = BigInteger.valueOf(100);
 
     public static final Money CERO = new Money(0L);
 

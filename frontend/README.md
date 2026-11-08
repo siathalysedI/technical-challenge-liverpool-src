@@ -9,5 +9,4 @@ Los tipos se derivan de `docs/03--CONTRATOS/openapi.yaml`; no se usa `any` y
 caché por filtro, invalidación tras la mutación, bloqueo de doble envío y recarga
 de la versión vigente ante un 409.
 
-Pruebas de componentes y hooks con Vitest y Testing Library. El código llega en
-los próximos commits.
+Pruebas de componentes y hooks con Vitest y Testing Library.
