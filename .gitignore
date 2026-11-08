@@ -1,0 +1,21 @@
+# Java / Maven
+target/
+out/
+build/
+
+# IDE
+.idea/
+*.iml
+
+# Node
+node_modules/
+dist/
+
+# Terraform
+.terraform/
+*.tfstate*
+crash.log
+
+# Entorno y sistema
+.env
+.DS_Store

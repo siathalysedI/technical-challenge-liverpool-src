@@ -1,0 +1,31 @@
+# docs/ — Diseño y arquitectura
+
+Lectura en orden: primero los principios, después la arquitectura y las decisiones,
+luego los contratos y al final la estrategia operativa.
+
+## Arquitectura y decisiones (`architecture/`)
+
+- `01--PRINCIPIOS-MISION-VISION.md` — misión, visión y principios que aterrizan cada decisión.
+- `02--WARDLEY-MAP.md` — mapa de Wardley: dónde se genera valor y cómo evoluciona cada componente.
+- `03--VALUE-CHAIN.md` — cadena de valor desde la compra en app o web hasta la recogida en tienda.
+- `04--CAPABILITY-MAPPING.md` — capacidades del Comercio Unificado y quién las posee.
+- `05--CUSTOMER-JOURNEY-MAP.md` — recorrido del cliente y de la operación por canal.
+- `06--WOW-ARQUITECTURA-REFERENCIA.md` — diagrama de componentes y flujos, con su servicio en GCP.
+- `07--SINTESIS-ACT1.md` — síntesis de la primera actividad: qué se construye y por qué.
+- `08--MODELO-MONGO.md` — modelo de datos: embebidos, referencias, índices, shard key y outbox.
+- `09--SEGURIDAD-API.md` — OIDC, scopes, validación en el borde y manejo de secretos.
+- `10--SLOS.md` — objetivos de latencia y throughput justificados, con presupuesto de error.
+- `11--ESTRATEGIA-PRUEBAS.md` — niveles de prueba, gates del pipeline y criterios contra el falso verde.
+- `12--ESTRATEGIA-LIBERACION.md` — liberación canario y retorno, pensados para temporada alta.
+- `ADR-001-PLATAFORMA-POS-VS-SERVICIOS-LIVERPOOL.md` — el POS del proveedor o servicios propios.
+- `ADR-002-DDD-HEXAGONAL-EVENTOS.md` — DDD con hexagonal y eventos como patrón obligatorio.
+- `ADR-003-OUTBOX-IDEMPOTENCIA-ORDEN.md` — outbox transaccional, idempotencia y orden por pedido.
+
+## Contratos (`03--CONTRATOS/`)
+
+- `openapi.yaml` — API REST: creación idempotente, consulta, búsqueda paginada y cambio de estado con versión.
+- `asyncapi.yaml` — eventos `PedidoCreado` y `EstadoCambiado` sobre un sobre común, con su dead-letter.
+
+## Trazabilidad
+
+- `MAESTRO-RASTREO.md` — cada requisito del examen con su artefacto, archivo y líneas que lo resuelven.
