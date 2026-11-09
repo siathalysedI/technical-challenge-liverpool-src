@@ -23,7 +23,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * El relay con un fake del broker: lo confirmado se marca, lo rechazado suma
  * intento y no se marca, y un evento sin tópico en el contrato se deja a la
  * vista sin publicarse. La lógica es pura; la integración real con Pub/Sub
- * llega con Testcontainers y el emulador (S7).
+ * llega con Testcontainers y el emulador.
+ * La captura de eventos depende de que cada clase corra sus pruebas en secuencia,
+ * porque la aditividad del logger es estado global.
  */
 class OutboxRelayTest {
 
@@ -80,7 +82,7 @@ class OutboxRelayTest {
     private final BrokerFake broker = new BrokerFake();
     private final OutboxRelay relay = new OutboxRelay(bandeja, broker);
 
-    private ListAppender<ILoggingEvent> registro;
+    private ListAppender<ILoggingEvent> captura;
     private Logger loggerRelay;
     private boolean aditivoOriginal;
 
@@ -90,16 +92,16 @@ class OutboxRelayTest {
         loggerRelay = (Logger) LoggerFactory.getLogger(OutboxRelay.class);
         aditivoOriginal = loggerRelay.isAdditive();
         loggerRelay.setAdditive(false);
-        registro = new ListAppender<>();
-        registro.start();
-        loggerRelay.addAppender(registro);
+        captura = new ListAppender<>();
+        captura.start();
+        loggerRelay.addAppender(captura);
     }
 
     @AfterEach
     void soltarCaptura() {
-        loggerRelay.detachAppender(registro);
+        loggerRelay.detachAppender(captura);
         loggerRelay.setAdditive(aditivoOriginal);
-        registro.stop();
+        captura.stop();
     }
 
     @Test
@@ -111,7 +113,7 @@ class OutboxRelayTest {
         assertThat(broker.clavesOrden).containsExactly("p-1", "p-1");
         assertThat(bandeja.marcados).containsExactly("ob-1", "ob-2");
         assertThat(bandeja.intentosFallidos).isEmpty();
-        assertThat(registro.list).isEmpty();
+        assertThat(captura.list).isEmpty();
     }
 
     @Test
@@ -121,7 +123,7 @@ class OutboxRelayTest {
         assertThat(bandeja.marcados).isEmpty();
         assertThat(bandeja.intentosFallidos).containsExactly("ob-1");
         // Un fallo de publicación se deja a la vista como aviso, con el intento que toca.
-        assertThat(registro.list).singleElement().satisfies(evento -> {
+        assertThat(captura.list).singleElement().satisfies(evento -> {
             assertThat(evento.getLevel()).isEqualTo(Level.WARN);
             assertThat(evento.getFormattedMessage())
                     .contains("e-ob-1")
@@ -138,7 +140,7 @@ class OutboxRelayTest {
                 registro("ob-2", "EstadoCambiado", "p-2")));
         relay.publicarLote(lote);
         assertThat(bandeja.intentosFallidos).containsExactly("ob-1", "ob-2");
-        assertThat(registro.list).hasSize(2).allSatisfy(evento -> {
+        assertThat(captura.list).hasSize(2).allSatisfy(evento -> {
             assertThat(evento.getLevel()).isEqualTo(Level.WARN);
             assertThat(evento.getFormattedMessage()).contains("intento 1 a la vista");
         });
@@ -146,7 +148,7 @@ class OutboxRelayTest {
         broker.fallar = false;
         relay.publicarLote(List.of(registro("ob-3", "EstadoCambiado", "p-3")));
         assertThat(bandeja.marcados).containsExactly("ob-3");
-        assertThat(registro.list).hasSize(2);
+        assertThat(captura.list).hasSize(2);
     }
 
     @Test
@@ -156,7 +158,7 @@ class OutboxRelayTest {
         assertThat(bandeja.marcados).isEmpty();
         assertThat(bandeja.intentosFallidos).isEmpty();
         // Un tipo fuera del contrato es un error de programación: se registra como tal.
-        assertThat(registro.list).singleElement().satisfies(evento -> {
+        assertThat(captura.list).singleElement().satisfies(evento -> {
             assertThat(evento.getLevel()).isEqualTo(Level.ERROR);
             assertThat(evento.getFormattedMessage())
                     .contains("PedidoModificado")
@@ -169,7 +171,7 @@ class OutboxRelayTest {
         bandeja.pendientes = List.of(registro("ob-4", "EstadoCambiado", "p-4"));
         relay.publicarPendientes();
         assertThat(bandeja.marcados).containsExactly("ob-4");
-        assertThat(registro.list).isEmpty();
+        assertThat(captura.list).isEmpty();
     }
 
     @Test
@@ -178,7 +180,7 @@ class OutboxRelayTest {
         relay.publicarPendientes();
         assertThat(bandeja.marcados).isEmpty();
         // El ciclo perdido se avisa; el evento no se pierde porque sigue en la bandeja.
-        assertThat(registro.list).singleElement().satisfies(evento -> {
+        assertThat(captura.list).singleElement().satisfies(evento -> {
             assertThat(evento.getLevel()).isEqualTo(Level.WARN);
             assertThat(evento.getFormattedMessage())
                     .contains("ciclo de relay sin bandeja disponible")

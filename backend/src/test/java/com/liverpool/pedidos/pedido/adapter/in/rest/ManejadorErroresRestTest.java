@@ -26,12 +26,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * arrancar el contexto: conflicto de versión y colisión de clave 409, transición
  * inválida 422 con la frase del contrato, inexistente 404, y las reglas del
  * dominio que el agregado lanza (IllegalArgumentException) como 400.
+ * La captura de eventos depende de que cada clase corra sus pruebas en secuencia,
+ * porque la aditividad del logger es estado global.
  */
 class ManejadorErroresRestTest {
 
     private final ManejadorErroresRest consejo = new ManejadorErroresRest();
 
-    private ListAppender<ILoggingEvent> registro;
+    private ListAppender<ILoggingEvent> captura;
     private Logger loggerConsejo;
     private boolean aditivoOriginal;
 
@@ -41,16 +43,16 @@ class ManejadorErroresRestTest {
         loggerConsejo = (Logger) LoggerFactory.getLogger(ManejadorErroresRest.class);
         aditivoOriginal = loggerConsejo.isAdditive();
         loggerConsejo.setAdditive(false);
-        registro = new ListAppender<>();
-        registro.start();
-        loggerConsejo.addAppender(registro);
+        captura = new ListAppender<>();
+        captura.start();
+        loggerConsejo.addAppender(captura);
     }
 
     @AfterEach
     void soltarCaptura() {
-        loggerConsejo.detachAppender(registro);
+        loggerConsejo.detachAppender(captura);
         loggerConsejo.setAdditive(aditivoOriginal);
-        registro.stop();
+        captura.stop();
     }
 
     /** Petición stub: al consejo solo le interesa la ruta para el campo instance. */
@@ -74,6 +76,8 @@ class ManejadorErroresRestTest {
         assertThat(problema.type()).endsWith("/errors/version-conflicto");
         assertThat(problema.status()).isEqualTo(409);
         assertThat(problema.instance()).isEqualTo("/pedidos/p-1/estado");
+        // Un rechazo esperado del contrato se responde sin ensuciar el registro.
+        assertThat(captura.list).isEmpty();
     }
 
     @Test
@@ -82,6 +86,7 @@ class ManejadorErroresRestTest {
                 new ConflictoIdempotenciaException("clave-1"), peticion("/pedidos"));
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
         assertThat(respuesta.getBody().type()).endsWith("/errors/idempotencia-conflicto");
+        assertThat(captura.list).isEmpty();
     }
 
     @Test
@@ -93,6 +98,7 @@ class ManejadorErroresRestTest {
         assertThat(respuesta.getBody().detail())
                 .isEqualTo("no se puede pasar de ENTREGADO a EN_PREPARACION.");
         assertThat(respuesta.getBody().type()).endsWith("/errors/estado-invalido");
+        assertThat(captura.list).isEmpty();
     }
 
     @Test
@@ -101,6 +107,7 @@ class ManejadorErroresRestTest {
                 new PedidoInexistenteException("p-9"), peticion("/pedidos/p-9"));
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
         assertThat(respuesta.getBody().type()).endsWith("/errors/pedido-inexistente");
+        assertThat(captura.list).isEmpty();
     }
 
     @Test
@@ -109,6 +116,7 @@ class ManejadorErroresRestTest {
                 new IllegalArgumentException("el pedido necesita al menos una línea"), peticion("/pedidos"));
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(respuesta.getBody().errores()).isNull();
+        assertThat(captura.list).isEmpty();
     }
 
     @Test
@@ -119,7 +127,7 @@ class ManejadorErroresRestTest {
         assertThat(respuesta.getBody().detail()).isEqualTo("El servicio no pudo completar la operación");
         assertThat(respuesta.getBody().type()).endsWith("/errors/error-interno");
         // El detalle del incidente va al registro del servidor, nunca al cuerpo de la respuesta.
-        assertThat(registro.list).singleElement().satisfies(evento -> {
+        assertThat(captura.list).singleElement().satisfies(evento -> {
             assertThat(evento.getLevel()).isEqualTo(Level.ERROR);
             assertThat(evento.getFormattedMessage()).contains("/pedidos/p-1");
             assertThat(evento.getThrowableProxy()).isNotNull();
