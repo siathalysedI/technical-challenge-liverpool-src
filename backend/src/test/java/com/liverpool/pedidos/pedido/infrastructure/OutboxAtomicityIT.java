@@ -12,10 +12,13 @@ import com.liverpool.pedidos.pedido.domain.EstadoPedido;
 import com.liverpool.pedidos.pedido.domain.LineaPedido;
 import com.liverpool.pedidos.pedido.domain.Money;
 import com.liverpool.pedidos.pedido.domain.Pedido;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import com.mongodb.client.MongoClient;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -42,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class OutboxAtomicityIT {
 
     private static final Instant T0 = Instant.parse("2026-11-07T18:42:10Z");
@@ -61,6 +65,9 @@ class OutboxAtomicityIT {
 
     @Autowired
     private MongoTemplate mongo;
+
+    @Autowired
+    private MongoClient mongoClient;
 
     private static List<LineaPedido> lineas() {
         return List.of(new LineaPedido("1801234567890", 1, Money.de(new BigDecimal("1299.00"))),
@@ -162,4 +169,13 @@ class OutboxAtomicityIT {
         assertThat(mongo.count(delCliente, PedidoDocument.class)).isEqualTo(1L);
         assertThat(eventosDe(original.id())).hasSize(1);
     }
+    @AfterAll
+    void cerrarMongoClient() {
+        // Cerrar el MongoClient para detener el monitor thread antes de que
+        // Testcontainers detenga el contenedor (evita MongoSocketReadException en logs)
+        if (mongoClient != null) {
+            mongoClient.close();
+        }
+    }
+
 }

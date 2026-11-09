@@ -13,9 +13,12 @@ import com.mongodb.ExplainVerbosity;
 import com.mongodb.client.model.Filters;
 import com.mongodb.client.model.Sorts;
 import org.bson.Document;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import com.mongodb.client.MongoClient;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -43,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PedidoRepositoryIT {
 
     private static final Instant T0 = Instant.parse("2026-11-07T18:42:10Z");
@@ -59,6 +63,9 @@ class PedidoRepositoryIT {
 
     @Autowired
     private MongoTemplate mongo;
+
+    @Autowired
+    private MongoClient mongoClient;
 
     private static List<LineaPedido> lineas() {
         return List.of(new LineaPedido("1801234567890", 1, Money.de(new BigDecimal("1299.00"))),
@@ -154,4 +161,13 @@ class PedidoRepositoryIT {
         assertThat(json).contains("idx_cliente_fecha");
         assertThat(json).doesNotContain("COLLSCAN");
     }
+    @AfterAll
+    void cerrarMongoClient() {
+        // Cerrar el MongoClient para detener el monitor thread antes de que
+        // Testcontainers detenga el contenedor (evita MongoSocketReadException en logs)
+        if (mongoClient != null) {
+            mongoClient.close();
+        }
+    }
+
 }

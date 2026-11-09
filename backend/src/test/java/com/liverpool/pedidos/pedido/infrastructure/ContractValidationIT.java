@@ -1,8 +1,11 @@
 package com.liverpool.pedidos.pedido.infrastructure;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.mongodb.client.MongoClient;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
@@ -42,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class ContractValidationIT {
 
     private static final String PROBLEMA_JSON = "application/problem+json";
@@ -51,6 +55,9 @@ class ContractValidationIT {
     @Container
     @ServiceConnection
     static final MongoDBContainer MONGO = new MongoDBContainer("mongo:7.0");
+
+    @Autowired
+    private MongoClient mongoClient;
 
     private static Map<String, Map<String, Object>> esquemas;
 
@@ -248,4 +255,13 @@ class ContractValidationIT {
         Map<String, Object> componentes = (Map<String, Object>) documento.get("components");
         return (Map<String, Map<String, Object>>) componentes.get("schemas");
     }
+    @AfterAll
+    void cerrarMongoClient() {
+        // Cerrar el MongoClient para detener el monitor thread antes de que
+        // Testcontainers detenga el contenedor (evita MongoSocketReadException en logs)
+        if (mongoClient != null) {
+            mongoClient.close();
+        }
+    }
+
 }

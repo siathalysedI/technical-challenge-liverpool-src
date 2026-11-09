@@ -28,12 +28,15 @@ import com.liverpool.pedidos.pedido.domain.EstadoPedido;
 import com.liverpool.pedidos.pedido.domain.LineaPedido;
 import com.liverpool.pedidos.pedido.domain.Money;
 import com.liverpool.pedidos.pedido.domain.Pedido;
+import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import com.mongodb.client.MongoClient;
 import org.springframework.data.mongodb.core.MongoTemplate;
 import org.springframework.data.mongodb.core.query.Criteria;
 import org.springframework.data.mongodb.core.query.Query;
@@ -74,6 +77,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @ActiveProfiles("test")
 @Testcontainers(disabledWithoutDocker = true)
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class PubSubIntegrationIT {
 
     private static final String PROYECTO = "liverpool-pedidos-it";
@@ -111,6 +115,9 @@ class PubSubIntegrationIT {
 
     @Autowired
     private MongoTemplate mongo;
+
+    @Autowired
+    private MongoClient mongoClient;
 
     @Autowired
     private TestRestTemplate rest;
@@ -300,4 +307,13 @@ class PubSubIntegrationIT {
         mongo.insert(documento);
         return documento;
     }
+    @AfterAll
+    void cerrarMongoClient() {
+        // Cerrar el MongoClient para detener el monitor thread antes de que
+        // Testcontainers detenga el contenedor (evita MongoSocketReadException en logs)
+        if (mongoClient != null) {
+            mongoClient.close();
+        }
+    }
+
 }
