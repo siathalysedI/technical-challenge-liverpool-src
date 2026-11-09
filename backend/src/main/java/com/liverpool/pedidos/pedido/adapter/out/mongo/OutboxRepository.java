@@ -28,7 +28,7 @@ import java.util.UUID;
  * después el evento aquí. Así nunca se publica un evento de un cambio que no se
  * guardó; si el proceso cae entre las dos escrituras se pierde el evento —una
  * ventana de milisegundos que se cierra con transacción al pasar a replica set,
- * y esa verificación entra en las de integración (S7).
+ * y esa verificación entra en las de integración.
  */
 @Repository
 public class OutboxRepository implements PublicadorOutbox, BandejaOutbox {

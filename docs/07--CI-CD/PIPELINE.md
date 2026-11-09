@@ -3,7 +3,7 @@
 Dos trabajos de GitHub Actions: `ci.yml` valida y produce imágenes; `cd.yml` libera en
 Cloud Run con división de tráfico. Ninguno guarda credenciales: la autenticación contra
 GCP es federada (Workload Identity Federation). El ítem 22 del examen pide Terraform y
-pipeline; los ítems 48, 49, 50, 60 y 63 se resuelven aquí y en `infra/terraform/` (S9).
+pipeline; los ítems 48, 49, 50, 60 y 63 se resuelven aquí y en `infra/terraform/`.
 
 ## 1. Qué corre, en qué orden y qué rompe el build
 
@@ -230,7 +230,7 @@ retroceso no se dispara, porque no hay a dónde volver. Promover con `--to-revis
 de `--to-tags=…=100` suelta la etiqueta de canario: las etiquetas con tráfico mantienen
 instancias mínimas y cobran.
 
-**Con Terraform (S9).** El servicio lo declara `cloud-run.tf`, así que el pipeline debe
+**Con Terraform.** El servicio lo declara `cloud-run.tf`, así que el pipeline debe
 cambiar solo la imagen y Terraform debe ignorar ese campo (`lifecycle.ignore_changes` sobre
 `template.spec.containers[0].image`); si no, cada `apply` se pelea con cada despliegue. Las
 variables de entorno y los secretos los pone Terraform: el pipeline no toca `--update-env-vars`

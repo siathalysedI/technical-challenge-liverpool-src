@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
  * registro solo cuando el broker confirmó —se espera la confirmación del publish—,
  * así la entrega es al-menos-una-vez sin falsos marcados. La clave de orden es el
  * pedidoId —el orden que importa es el de cada pedido— y la ordenación debe estar
- * activada también en el tópico y la suscripción que declara Terraform (S9).
+ * activada también en el tópico y la suscripción que declara Terraform.
  *
  * Con `pedidos.pubsub.emulator-host` apuntando al emulador local, el editor habla
  * con él por canal sin TLS: mismo código, mismo contrato, distinto extremo.
