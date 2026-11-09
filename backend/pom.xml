@@ -178,4 +178,53 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <!-- Mutación fuera del ciclo normal: `./mvnw -B verify -Pmutacion`. El build
+         por defecto no se toca; este perfil mide si las pruebas unitarias atrapan
+         cambios en el código, no solo si lo ejecutan. Se muta el dominio: es lo que
+         cubren las unitarias, mientras que adaptadores y aplicación se prueban con
+         integración contra contenedores, que PIT no levanta por mutante. -->
+    <profile>
+      <id>mutacion</id>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.pitest</groupId>
+            <artifactId>pitest-maven</artifactId>
+            <version>1.19.1</version>
+            <configuration>
+              <targetClasses>
+                <param>com.liverpool.pedidos.pedido.domain.*</param>
+              </targetClasses>
+              <targetTests>
+                <param>com.liverpool.pedidos.pedido.domain.*</param>
+              </targetTests>
+              <mutationThreshold>75</mutationThreshold>
+              <outputFormats>
+                <param>HTML</param>
+                <param>XML</param>
+              </outputFormats>
+            </configuration>
+            <executions>
+              <execution>
+                <id>mutacion</id>
+                <phase>verify</phase>
+                <goals>
+                  <goal>mutationCoverage</goal>
+                </goals>
+              </execution>
+            </executions>
+            <dependencies>
+              <dependency>
+                <groupId>org.pitest</groupId>
+                <artifactId>pitest-junit5-plugin</artifactId>
+                <version>1.2.2</version>
+              </dependency>
+            </dependencies>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
