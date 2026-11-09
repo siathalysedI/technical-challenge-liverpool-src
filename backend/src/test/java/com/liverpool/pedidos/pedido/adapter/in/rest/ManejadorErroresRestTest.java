@@ -5,8 +5,15 @@ import com.liverpool.pedidos.pedido.application.ConflictoVersionException;
 import com.liverpool.pedidos.pedido.application.PedidoInexistenteException;
 import com.liverpool.pedidos.pedido.domain.EstadoPedido;
 import com.liverpool.pedidos.pedido.domain.TransicionInvalidaException;
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import jakarta.servlet.http.HttpServletRequest;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 
@@ -23,6 +30,28 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ManejadorErroresRestTest {
 
     private final ManejadorErroresRest consejo = new ManejadorErroresRest();
+
+    private ListAppender<ILoggingEvent> registro;
+    private Logger loggerConsejo;
+    private boolean aditivoOriginal;
+
+    /** Captura lo que el consejo registra: así se asertan los eventos y no ensucian la consola. */
+    @BeforeEach
+    void capturarLog() {
+        loggerConsejo = (Logger) LoggerFactory.getLogger(ManejadorErroresRest.class);
+        aditivoOriginal = loggerConsejo.isAdditive();
+        loggerConsejo.setAdditive(false);
+        registro = new ListAppender<>();
+        registro.start();
+        loggerConsejo.addAppender(registro);
+    }
+
+    @AfterEach
+    void soltarCaptura() {
+        loggerConsejo.detachAppender(registro);
+        loggerConsejo.setAdditive(aditivoOriginal);
+        registro.stop();
+    }
 
     /** Petición stub: al consejo solo le interesa la ruta para el campo instance. */
     private HttpServletRequest peticion(String ruta) {
@@ -89,5 +118,12 @@ class ManejadorErroresRestTest {
         assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR);
         assertThat(respuesta.getBody().detail()).isEqualTo("El servicio no pudo completar la operación");
         assertThat(respuesta.getBody().type()).endsWith("/errors/error-interno");
+        // El detalle del incidente va al registro del servidor, nunca al cuerpo de la respuesta.
+        assertThat(registro.list).singleElement().satisfies(evento -> {
+            assertThat(evento.getLevel()).isEqualTo(Level.ERROR);
+            assertThat(evento.getFormattedMessage()).contains("/pedidos/p-1");
+            assertThat(evento.getThrowableProxy()).isNotNull();
+        });
+        assertThat(respuesta.getBody().detail()).doesNotContain("detalles internos");
     }
 }
