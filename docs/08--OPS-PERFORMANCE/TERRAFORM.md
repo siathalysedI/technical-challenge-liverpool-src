@@ -15,6 +15,7 @@ variables de entorno—, así que el mismo módulo sirve para dev y prod cambian
 | `artifact-registry.tf` | repo Docker `pedidos` en `us-central1` |
 | `pubsub.tf` | tópicos `pedidos.creado` / `pedidos.estado-cambiado` / DLQ + suscripción push |
 | `secret-manager.tf` | secretos `mongodb-uri` y `oidc-client-secret` |
+| `network.tf` | VPC `pedidos-egress-vpc`, subred `10.20.0.0/26`, router y Cloud NAT `pedidos-nat` + IP estática `pedidos-nat-ip` |
 | `cloud-run.tf` | `pedidos-service` (backend) y `pedidos-frontend` (X3) |
 | `iam.tf` | `pedidos-sa` (runtime), `pedidos-frontend-sa`, `pedidos-deploy-sa` + federación de workload con GitHub Actions |
 | `outputs.tf` | URLs, tópicos, valores para `WIF_PROVIDER` / `WIF_SA` |
@@ -39,6 +40,12 @@ variables de entorno—, así que el mismo módulo sirve para dev y prod cambian
   `pedidos-deploy-sa` es la identidad del pipeline por federación de workload:
   ni llaves descargadas ni JSON de servicio en GitHub Secrets; el acceso se ata
   al slug del repositorio.
+- **Egreso con IP fija.** `network.tf` levanta la VPC de salida, el router y el
+  Cloud NAT `pedidos-nat` sobre la IP estática `pedidos-nat-ip`; el backend la
+  usa con `vpc_access` y `egress = "ALL_TRAFFIC"` para que Atlas allowlistee un
+  solo `/32`. La salida `nat_egress_ip` imprime la dirección
+  (`terraform output nat_egress_ip`) y es el valor que se registra en Network
+  Access. Detalle en `architecture/15--INFRA-EGRESS.md`.
 - **DLQ con evidencia.** `pedidos-evento-dlq` retiene 30 días y la suscripción
   muere al DLQ a los 5 intentos —los números que revisa el runbook del outbox
   (ADR-003) y el paso de observación de `cd.yml`.

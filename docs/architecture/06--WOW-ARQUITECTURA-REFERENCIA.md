@@ -41,6 +41,14 @@ flowchart LR
   OTEL --> TRACE["Cloud Trace y Logging"]
 ```
 
+## Egreso hacia la base de datos
+
+El servicio de pedidos no sale a internet por el pool compartido de Cloud Run: su
+tráfico va por una VPC propia, una subred dedicada y un Cloud NAT con IP externa
+reservada (`34.123.223.126`). Así MongoDB Atlas allowlistea un solo `/32` en vez
+de abrir `0.0.0.0/0`. La cadena completa, su coste y su verificación están en
+[15--INFRA-EGRESS.md](./15--INFRA-EGRESS.md).
+
 ## Decisiones que sostienen la referencia
 
 - Multicanal, un solo modelo: app, web y operación comparten los contratos OpenAPI y AsyncAPI publicados antes que el código; un canal nuevo es un adaptador, no una bifurcación del servicio.

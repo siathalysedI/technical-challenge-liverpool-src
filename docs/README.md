@@ -17,6 +17,7 @@ luego los contratos y al final la estrategia operativa.
 - `10--SLOS.md` — objetivos de latencia y throughput justificados, con presupuesto de error.
 - `11--ESTRATEGIA-PRUEBAS.md` — niveles de prueba, gates del pipeline y criterios contra el falso verde.
 - `12--ESTRATEGIA-LIBERACION.md` — liberación canario y retorno, pensados para temporada alta.
+- `15--INFRA-EGRESS.md` — egreso estable a Atlas: VPC propia, Cloud NAT e IP estática allowlisteada.
 - `ADR-001-PLATAFORMA-POS-VS-SERVICIOS-LIVERPOOL.md` — el POS del proveedor o servicios propios.
 - `ADR-002-DDD-HEXAGONAL-EVENTOS.md` — DDD con hexagonal y eventos como patrón obligatorio.
 - `ADR-003-OUTBOX-IDEMPOTENCIA-ORDEN.md` — outbox transaccional, idempotencia y orden por pedido.
