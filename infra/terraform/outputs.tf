@@ -61,3 +61,8 @@ output "secret_oidc_client_secret" {
   description = "Nombre relativo del secreto del cliente OIDC."
   value       = google_secret_manager_secret.oidc_client_secret.name
 }
+
+output "nat_egress_ip" {
+  description = "IP externa por la que egressa el backend; es la que se allowlistea en Atlas."
+  value       = google_compute_address.pedidos_nat.address
+}

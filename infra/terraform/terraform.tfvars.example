@@ -28,6 +28,12 @@ max_instances = 5
 github_repository = "siathalysedI/technical-challenge-liverpool-src"
 wif_pool_name     = "liverpool-pedidos-wif"
 
+# Egreso del backend: red pedidos-egress-vpc + subred 10.20.0.0/26 +
+# Cloud NAT con IP estática (network.tf). No hay variables: los nombres y el
+# rango son fijos del challenge. La IP resultante sale en `terraform output
+# nat_egress_ip` y es la única entrada de Atlas Network Access, además de la
+# IP del operador. No requiere firewall de entrada: el NAT solo hace SNAT.
+
 # Versiones iniciales de los secretos. La cadena real de Atlas/Mongo y el
 # secreto del cliente OIDC se rotan después a mano:
 #   gcloud secrets versions add mongodb-uri --data-file=-

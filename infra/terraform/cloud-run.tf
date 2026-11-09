@@ -25,6 +25,17 @@ resource "google_cloud_run_v2_service" "backend" {
       max_instance_count = var.max_instances
     }
 
+    # Todo el egreso (Atlas incluido) viaja por la VPC y sale por la IP
+    # estática del NAT (network.tf); es la única IP que conoce Atlas.
+    vpc_access {
+      egress = "ALL_TRAFFIC"
+
+      network_interfaces {
+        network    = google_compute_network.pedidos_egress.id
+        subnetwork = google_compute_subnetwork.pedidos_egress.id
+      }
+    }
+
     containers {
       image = local.backend_image
 
