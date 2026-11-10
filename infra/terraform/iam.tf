@@ -134,3 +134,19 @@ resource "google_project_iam_member" "deploy_logging_writer" {
   role    = "roles/logging.logWriter"
   member  = "serviceAccount:${google_service_account.deploy.email}"
 }
+
+# — actAs del pipeline sobre los SAs de runtime: sin esto, run.admin basta para
+#   autorizar el servicio pero gcloud rechaza el despliegue porque pedirle a Cloud
+#   Run que corra con pedidos-sa/pedidos-frontend-sa exige esa delegación explícita.
+
+resource "google_service_account_iam_member" "deploy_actas_backend" {
+  service_account_id = google_service_account.pedidos.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deploy.email}"
+}
+
+resource "google_service_account_iam_member" "deploy_actas_frontend" {
+  service_account_id = google_service_account.pedidos_frontend.name
+  role               = "roles/iam.serviceAccountUser"
+  member             = "serviceAccount:${google_service_account.deploy.email}"
+}
