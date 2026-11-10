@@ -106,6 +106,12 @@ jobs:
           gcloud run deploy "$SERVICE" \
             --image="$BACKEND_IMAGE:$SHA" \
             --region="$REGION" --platform=managed \
+            --vpc-egress=all-traffic \
+            --network=pedidos-egress-vpc \
+            --subnet=pedidos-egress-us-central1 \
+            --service-account=pedidos-sa@liverpool-princ-eng-exam.iam.gserviceaccount.com \
+            --set-env-vars="SPRING_PROFILES_ACTIVE=cloud,PUBSUB_PROJECT_ID=$PROJECT,MONGODB_DATABASE=pedidos,JWT_ISSUER_URI=" \
+            --set-secrets="MONGODB_URI=mongodb-uri:latest" \
             --no-traffic --tag="$TAG" --quiet
 
       # La etiqueta da una URL propia (https://ETIQUETA---SERVICIO.a.run.app) por la
