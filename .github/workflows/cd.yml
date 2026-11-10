@@ -43,7 +43,6 @@ jobs:
       id-token: write
     env:
       SHA: ${{ github.event.inputs.sha || github.sha }}
-      TAG: rev-${{ github.sha }}
     outputs:
       previa: ${{ steps.previa.outputs.revision }}
       nueva: ${{ steps.etiqueta.outputs.revision }}
@@ -83,6 +82,24 @@ jobs:
             | jq -r '[.status.traffic[]? | select(has("tag") | not) | .revisionName] | first // empty')
           echo "revision=$revision" >> "$GITHUB_OUTPUT"
           echo "retroceso hacia: ${revision:-no hay revisión servida todavía (primer despliegue)}"
+
+      - name: Etiqueta corta de la liberación
+        # Cloud Run cuenta etiqueta + nombre de servicio juntos (tope 46): con el
+        # SHA completo rebasa y el despliegue se cae antes de tocar el tráfico.
+        run: echo "TAG=rev-${SHA:0:8}" >> "$GITHUB_ENV"
+
+      - name: Esperar la imagen que CI publica para este SHA
+        # CI y CD arrancan del mismo push; la imagen con la etiqueta del SHA suele
+        # tardar mas que el salto al deploy. Se espera en vez de desplegar a ciegas.
+        run: |
+          imagen="$BACKEND_IMAGE:$SHA"
+          for i in $(seq 1 60); do
+            if gcloud artifacts docker images describe "$imagen" --quiet >/dev/null 2>&1; then
+              echo "imagen lista: $imagen"; exit 0
+            fi
+            sleep 15
+          done
+          echo "CI no publico $imagen en 15 minutos: se corta sin mover trafico"; exit 1
 
       - name: Desplegar la revisión nueva sin tráfico
         run: |
