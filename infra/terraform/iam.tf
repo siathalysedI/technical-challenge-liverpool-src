@@ -96,8 +96,14 @@ resource "google_iam_workload_identity_pool_provider" "github" {
   attribute_condition = "assertion.repository_owner == \"${split("/", var.github_repository)[0]}\""
 
   oidc {
-    allowed_audiences = ["sts.googleapis.com"]
-    issuer_uri        = "https://token.actions.githubusercontent.com"
+    # google-github-actions/auth pide el token de GitHub con la audiencia
+    # apuntando a la URI del propio provider; sts.googleapis.com se conserva
+    # para el flujo STS directo.
+    allowed_audiences = [
+      "sts.googleapis.com",
+      "https://iam.googleapis.com/projects/244034368860/locations/global/workloadIdentityPools/liverpool-pedidos-wif/providers/github",
+    ]
+    issuer_uri = "https://token.actions.githubusercontent.com"
   }
 }
 
