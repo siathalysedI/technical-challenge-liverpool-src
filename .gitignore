@@ -25,3 +25,6 @@ terraform.tfvars
 # Entorno y sistema
 .env
 .DS_Store
+
+# Archivos de editor
+.session.vim
