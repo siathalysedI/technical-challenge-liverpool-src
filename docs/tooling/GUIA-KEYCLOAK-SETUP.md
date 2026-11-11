@@ -1,0 +1,42 @@
+# Guía de setup de Keycloak
+
+Guía operativa para levantar, bajar y mantener el stack de Keycloak del challenge. Los scripts viven en `infra/keycloak/scripts/`.
+
+## Por qué los secretos van en variables de entorno
+
+El host de la VM ya es de confianza: quien puede ejecutar Docker en ella equivale a root, así que un fichero `.env` con las contraseñas no añade seguridad real — solo añade un fichero que hay que proteger y rotar por separado.
+
+Por eso el modo por defecto es `gsm` (Secret Manager): las contraseñas no viven en disco ni en el repositorio. El contenedor las recibe como `${env.X}` y `render-realm.sh` las sustituye dentro del contenedor al arrancar. Un `docker compose up` a mano **no es válido** en modo `gsm`: siempre se usa `vm-env-from-gsm.sh`, que es lo que hace `stack-up.sh`.
+
+## Scope amplio, permiso mínimo
+
+GCP no ofrece un scope OAuth específico para Secret Manager, así que el service account de la VM lleva `cloud-platform` (el scope más amplio). El control real está en el rol de IAM, que es solo `secretAccessor`: lectura de secretos, nada más. No hay permiso de escritura, borrado ni gestión.
+
+La migración a Workload Identity Federation (WIF) queda para la propuesta de cierre (P18).
+
+## Scripts disponibles
+
+| Script | Qué hace |
+|---|---|
+| `setup-all.sh` | Creación completa desde cero (VM, red, certificado, realm). |
+| `stack-up.sh` | Sube el stack y verifica (discovery, JWKS, grants, TLS). |
+| `stack-down.sh` | Baja el stack sin destruir nada (para VM; IP efímera se libera sola). |
+| `stack-status.sh` | Tabla de estado + coste estimado + drift. |
+| `net-sync.sh` | Publica la IP efímera en DuckDNS y Atlas. |
+| `firewall-ssh-ip.sh` | Gestiona la regla SSH (`apply`/`add`/`remove`/`list`/`reset`). |
+| `teardown-keycloak.sh` | Destruye todo (solo con `--force`). |
+| `realm-apply.sh` | Aplica el realm (`rotate`/`recreate`/`none`). |
+| `status-keycloak.sh` | Estado del servicio Keycloak. |
+| `verify-nss.sh` | Verifica NSS/certificados. |
+
+## Coste estimado
+
+| Estado | ≈/mes |
+|---|---|
+| Encendido (e2-small + disco + NAT) | ≈$15 |
+| Parado (IP efímera liberada) | ≈$3 |
+| `--all` (solo disco) | ≈$2 |
+
+## IP efímera
+
+La IP es efímera por defecto ($0). Se libera sola al parar la VM. `net-sync.sh` la publica en DuckDNS y Atlas en cada arranque. Las entradas existentes en Atlas (NAT estático, etc.) no se tocan: solo se añade/quita la entrada gestionada `keycloak-vm (auto)`.
