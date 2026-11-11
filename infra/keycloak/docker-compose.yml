@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
 
   keycloak:
-    image: quay.io/keycloak/keycloak:26.0
+    image: quay.io/keycloak/keycloak:26.0.8
     # El realm se renderiza dentro del contenedor: Keycloak no resuelve ${env.*}
     # en el JSON, y así las contraseñas no se escriben en el host.
     entrypoint: ["/bin/sh", "/opt/keycloak/render-realm.sh"]

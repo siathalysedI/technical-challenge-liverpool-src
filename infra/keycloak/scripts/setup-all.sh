@@ -27,7 +27,6 @@ DUCKDNS_DOMAIN="${SUBDOMAIN}.duckdns.org"
 KEYCLOAK_DIR="/opt/keycloak"
 CERTBOT_EMAIL="immi.drucocu@gmail.com"
 FIRST_BOOT_TIMEOUT=500   # segundos (primer arranque ~440s)
-SUBSEQUENT_BOOT_TIMEOUT=180  # segundos (~131s)
 READY_INTERVAL=10
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 KEYCLOAK_DIR_LOCAL="$(dirname "$SCRIPT_DIR")"
