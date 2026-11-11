@@ -1,13 +1,15 @@
 # Keycloak configuration for Liverpool challenge
 # This file is the source of truth for realm/clients/users/scopes.
-# Edit here and run: scripts/import-realm.sh to apply to the running Keycloak.
-# Export current: scripts/export-realm.sh
+# Scripts that read it (infra/keycloak/scripts/):
+#   setup-all.sh    VM + container infra and startup
+#   realm-apply.sh  rotate | recreate | none against the live realm
+#   render-realm.sh renders the realm inside the container
 
 realm:
   name: liverpool
   displayName: "Liverpool Challenge"
   enabled: true
-  mode: none                 # rotate | recreate | none — qué hacer con el realm ya vivo
+  mode: rotate                # rotate | recreate | none — qué hacer con el realm ya vivo
 
 clients:
   - clientId: pedidos-frontend

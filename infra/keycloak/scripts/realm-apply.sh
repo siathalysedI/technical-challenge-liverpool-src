@@ -31,9 +31,14 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 if [ -z "${KC_ADMIN_PASSWORD:-}" ]; then
   # shellcheck source=secrets.sh
   . "$SCRIPT_DIR/secrets.sh"
-  # El modo de entrega lo manda config/keycloak-config.yaml; 'file' si falta yq, el archivo o la clave.
-  mode=$(yq -r '.secrets.mode // "file"' "$SCRIPT_DIR/../config/keycloak-config.yaml" 2>/dev/null || echo file)
-  [ -n "$mode" ] && [ "$mode" != "null" ] || mode="file"
+  # El modo de entrega lo manda config/keycloak-config.yaml.
+  CFG_FILE="$(dirname "$SCRIPT_DIR")/config/keycloak-config.yaml"
+  command -v yq >/dev/null 2>&1 || { echo "ERROR: falta yq para leer $CFG_FILE (brew install yq)" >&2; exit 1; }
+  [ -f "$CFG_FILE" ] || { echo "ERROR: no existe $CFG_FILE" >&2; exit 1; }
+  # 'file' solo si la clave secrets.mode falta o está vacía; un yq roto no se degrada a file.
+  mode=$(yq -r '.secrets.mode // ""' "$CFG_FILE") \
+    || { echo "ERROR: yq no pudo leer $CFG_FILE (¿instalación rota? brew install yq)" >&2; exit 1; }
+  [ -n "$mode" ] || mode="file"
   secrets_prepare "$mode"
 fi
 

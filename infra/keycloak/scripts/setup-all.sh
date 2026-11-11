@@ -5,7 +5,7 @@
 #   file-generate: 1ª ejecución, crea ~/.config/liverpool-keycloak/secrets.env (default).
 #   file:          usa el secrets.env que ya editaste (no regenera nada).
 #   gsm:           lee las contraseñas de Secret Manager; la VM no recibe .env.
-#   rotate / recreate / none: qué hacer con el realm liverpool ya vivo (default: none).
+#   rotate / recreate / none: qué hacer con el realm liverpool ya vivo (default: rotate).
 # Sin flags, los valores salen de config/keycloak-config.yaml; el flag siempre gana.
 # Requisitos: gcloud CLI autenticado, yq, proyecto liverpool-princ-eng-exam
 set -euo pipefail
@@ -15,6 +15,8 @@ PROJECT="liverpool-princ-eng-exam"
 REGION="us-central1"
 ZONE="us-central1-a"
 VM_NAME="keycloak-vm"
+VM_SA_NAME="keycloak-vm-sa"
+VM_SA_EMAIL="$VM_SA_NAME@$PROJECT.iam.gserviceaccount.com"
 MACHINE_TYPE="e2-micro"
 IMAGE_FAMILY="ubuntu-2204-lts"
 IMAGE_PROJECT="ubuntu-os-cloud"
@@ -55,7 +57,8 @@ cfg() { yq -r ".$1 // \"\"" "$CONFIG_FILE"; }
 SECRETS_MODE="${SECRETS_MODE:-$(cfg secrets.mode)}"
 SECRETS_MODE="${SECRETS_MODE:-file-generate}"
 REALM_MODE="${REALM_MODE:-$(cfg realm.mode)}"
-REALM_MODE="${REALM_MODE:-none}"
+# rotate fija las contraseñas de los tres usuarios sin borrar usuarios ni sesiones.
+REALM_MODE="${REALM_MODE:-rotate}"
 export SECRETS_GSM_PROJECT="${SECRETS_GSM_PROJECT:-$(cfg secrets.gsmProject)}"
 export SECRETS_GSM_PREFIX="${SECRETS_GSM_PREFIX:-$(cfg secrets.gsmPrefix)}"
 case "$REALM_MODE" in
@@ -98,6 +101,33 @@ if [ "$SKIP_VM" = false ]; then
   log "IP estática: $IP"
 
   log "=== PASO 2: Crear VM ==="
+  if [ "$SECRETS_MODE" = "gsm" ]; then
+    # La VM lee Secret Manager en cada arranque: necesita SA propia y scope cloud-platform.
+    if ! gcloud iam service-accounts describe "$VM_SA_EMAIL" --project="$PROJECT" >/dev/null 2>&1; then
+      gcloud iam service-accounts create "$VM_SA_NAME" --project="$PROJECT" \
+        --display-name="Keycloak VM (Secret Manager)"
+      log "Service account creada: $VM_SA_EMAIL"
+    else
+      log "Service account ya existe: $VM_SA_EMAIL"
+    fi
+    if ! gcloud projects get-iam-policy "$PROJECT" \
+           --flatten="bindings[].members" \
+           --filter="bindings.role=roles/secretmanager.secretAccessor AND bindings.members=serviceAccount:$VM_SA_EMAIL" \
+           --format="value(bindings.role)" 2>/dev/null | grep -q secretAccessor; then
+      gcloud projects add-iam-policy-binding "$PROJECT" \
+        --member="serviceAccount:$VM_SA_EMAIL" \
+        --role="roles/secretmanager.secretAccessor" >/dev/null
+      log "Rol roles/secretmanager.secretAccessor concedido a $VM_SA_EMAIL"
+    else
+      log "Rol roles/secretmanager.secretAccessor ya presente en $VM_SA_EMAIL"
+    fi
+    VM_IDENTITY=(--service-account="$VM_SA_EMAIL" --scopes=cloud-platform)
+    VM_IDENTITY_LABEL="service account $VM_SA_EMAIL (scopes=cloud-platform)"
+  else
+    VM_IDENTITY=(--no-service-account --no-scopes)
+    VM_IDENTITY_LABEL="sin service account (--no-service-account --no-scopes)"
+  fi
+  log "Identidad de la VM: $VM_IDENTITY_LABEL"
   if ! gcloud compute instances describe "$VM_NAME" --zone="$ZONE" --project="$PROJECT" >/dev/null 2>&1; then
     gcloud compute instances create "$VM_NAME" \
       --zone="$ZONE" --project="$PROJECT" \
@@ -105,11 +135,18 @@ if [ "$SKIP_VM" = false ]; then
       --image-family="$IMAGE_FAMILY" --image-project="$IMAGE_PROJECT" \
       --tags=keycloak \
       --address="$IP" \
-      --no-service-account --no-scopes \
+      "${VM_IDENTITY[@]}" \
       --metadata=enable-oslogin=TRUE
     log "VM creada"
   else
     log "VM ya existe"
+    if [ "$SECRETS_MODE" = "gsm" ]; then
+      # Cambiar la SA exige la instancia parada: se avisa, no se hace en caliente.
+      log "AVISO: la VM ya existe; su service account NO se cambia en caliente. Si no puede leer Secret Manager, ejecuta:"
+      log "  gcloud compute instances stop $VM_NAME --zone=$ZONE --project=$PROJECT"
+      log "  gcloud compute instances set-service-account $VM_NAME --zone=$ZONE --project=$PROJECT --service-account=$VM_SA_EMAIL --scopes=cloud-platform"
+      log "  gcloud compute instances start $VM_NAME --zone=$ZONE --project=$PROJECT"
+    fi
   fi
 
   log "=== PASO 3: Firewall ==="
@@ -160,9 +197,12 @@ if [ "$SECRETS_DELIVERY" = "env-file" ]; then
 else
   # Sin .env: la VM lee los secretos de Secret Manager en cada arranque.
   gcloud compute scp "$SCRIPT_DIR/vm-env-from-gsm.sh" "$VM_NAME:$KEYCLOAK_DIR/" --zone="$ZONE" --project="$PROJECT" 2>&1 | tail -3
+  ts=$(date +%Y%m%d%H%M%S)
   stale=$(gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="
     if [ -f $KEYCLOAK_DIR/.env ]; then
-      mv $KEYCLOAK_DIR/.env $KEYCLOAK_DIR/.env.bak.$(date +%Y%m%d%H%M%S) && ls $KEYCLOAK_DIR/.env.bak.* | tail -1
+      mv $KEYCLOAK_DIR/.env $KEYCLOAK_DIR/.env.bak.$ts &&
+        chmod 600 $KEYCLOAK_DIR/.env.bak.$ts &&
+        echo $KEYCLOAK_DIR/.env.bak.$ts
     fi
   " 2>/dev/null | tail -1) || true
   if [ -n "$stale" ]; then
