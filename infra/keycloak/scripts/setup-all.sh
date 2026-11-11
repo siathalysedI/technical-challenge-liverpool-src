@@ -13,11 +13,11 @@ set -euo pipefail
 # ── Configuración ──────────────────────────────────────────────
 PROJECT="liverpool-princ-eng-exam"
 REGION="us-central1"
-ZONE="us-central1-a"
+ZONE=""
 VM_NAME="keycloak-vm"
 VM_SA_NAME="keycloak-vm-sa"
 VM_SA_EMAIL="$VM_SA_NAME@$PROJECT.iam.gserviceaccount.com"
-MACHINE_TYPE="e2-micro"
+MACHINE_TYPE=""
 IMAGE_FAMILY="ubuntu-2204-lts"
 IMAGE_PROJECT="ubuntu-os-cloud"
 IP_NAME="keycloak-ip"
@@ -64,6 +64,12 @@ case "$REALM_MODE" in
   rotate|recreate|none) ;;
   *) echo "ERROR: modo de realm inválido: '$REALM_MODE' (rotate, recreate o none)"; exit 1 ;;
 esac
+
+# ── Infraestructura: flag/env > config/keycloak-config.yaml > default ─
+ZONE="${ZONE:-$(cfg infra.zone)}"
+ZONE="${ZONE:-us-central1-a}"
+MACHINE_TYPE="${MACHINE_TYPE:-$(cfg infra.machineType)}"
+MACHINE_TYPE="${MACHINE_TYPE:-e2-small}"
 
 # shellcheck source=secrets.sh
 . "$SCRIPT_DIR/secrets.sh"

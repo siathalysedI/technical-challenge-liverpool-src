@@ -105,3 +105,26 @@ secrets:
   gsmProject: liverpool-princ-eng-exam
   gsmPrefix: ""
 
+
+# Red y acceso. Fuente única: ningún script repite estos valores como literal.
+network:
+  # Rangos autorizados a SSH en la VM. El primero es el del owner.
+  sshAllowedCidrs:
+    - 79.127.229.47/32
+  # Publicación DNS (DuckDNS). El token vive en Secret Manager o en $DUCKDNS_TOKEN.
+  duckdns:
+    subdomain: postings-challenges-liverpool-keycloak
+    tokenSecret: duckdns-token
+  # Atlas: entradas gestionadas por net-sync.sh (solo se añaden/quitan, no se tocan las existentes).
+  atlas:
+    managedComments:
+      - keycloak-vm (auto)
+      - owner-laptop (auto)
+    # projectId tiene precedencia sobre el del perfil del CLI si se rellena.
+    projectId: ""
+
+# Infraestructura. Sustituye los hardcodes de setup-all.sh (MACHINE_TYPE línea 23, ZONE línea 16).
+infra:
+  machineType: e2-small        # decisión #29: 2 GB RAM, asumible porque solo se paga encendido
+  zone: us-central1-a
+  externalIp: ephemeral        # fijo: IP efímera, $0; se libera sola al parar la VM
