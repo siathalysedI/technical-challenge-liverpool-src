@@ -37,6 +37,8 @@ La migración a Workload Identity Federation (WIF) queda para la propuesta de ci
 | Parado (IP efímera liberada) | ≈$3 |
 | `--all` (solo disco) | ≈$2 |
 
-## IP efímera
+## IP de la VM
 
-La IP es efímera por defecto ($0). Se libera sola al parar la VM. `net-sync.sh` la publica en DuckDNS y Atlas en cada arranque. Las entradas existentes en Atlas (NAT estático, etc.) no se tocan: solo se añade/quita la entrada gestionada `keycloak-vm (auto)`.
+- Al **bajar** (`stack-down.sh`): la VM se para y la reserva estática `keycloak-ip` se desconecta y se libera (reservada parada cobra ~$7/mes). La reserva se puede recrear; la VM no se borra.
+- Al **subir** (`stack-up.sh`): si la VM no tiene IP externa, `net-sync.sh` le añade un acceso efímero (`external-nat`), y publica esa IP en DuckDNS y Atlas.
+- Las entradas de Atlas que no son gestionadas (NAT estático, etc.) no se tocan: solo se añade y quita la entrada `keycloak-vm (auto)`.

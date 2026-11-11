@@ -66,6 +66,12 @@ if [ -z "$IP" ]; then
       [ -n "$IP" ] && break
       sleep 2
     done
+    # Sin acceso externo (p. ej. tras liberar la IP estática): se crea uno efímero.
+    if [ -z "$IP" ]; then
+      log "La VM no tiene IP externa: añadiendo acceso efímero external-nat..."
+      gcloud compute instances add-access-config "$VM_NAME" --zone="$VM_ZONE" --project="$GCP_PROJECT" --access-config-name=external-nat >&2
+      IP="$(gcloud compute instances describe "$VM_NAME" --zone="$VM_ZONE" --project="$GCP_PROJECT" --format='value(networkInterfaces[0].accessConfigs[0].natIP)' 2>/dev/null || true)"
+    fi
   else
     IP="$(gcloud compute instances describe "$VM_NAME" --zone="$VM_ZONE" --project="$GCP_PROJECT" --format='value(networkInterfaces[0].accessConfigs[0].natIP)' 2>/dev/null || true)"
   fi

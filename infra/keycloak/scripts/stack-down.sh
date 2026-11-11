@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # stack-down.sh — baja el stack sin destruir nada.
-# Uso: stack-down.sh [--keep-ip] [--release-nat] [--all] [--ip IP] [--dry-run]
+# Uso: stack-down.sh [--keep-ip] [--release-nat] [--all] [--dry-run]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -19,7 +19,6 @@ COMPOSE_DIR="/opt/keycloak"
 KEEP_IP=false
 RELEASE_NAT=false
 DRY_RUN=false
-IP=""
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -27,8 +26,6 @@ while [ $# -gt 0 ]; do
     --release-nat) RELEASE_NAT=true; shift ;;
     --all)         RELEASE_NAT=true; shift ;;
     --dry-run)     DRY_RUN=true; shift ;;
-    --ip=*)        IP="${1#--ip=}"; shift ;;
-    --ip)          shift; IP="${1:-}"; shift ;;
     *) echo "Unknown flag: $1" >&2; exit 1 ;;
   esac
 done
@@ -55,27 +52,18 @@ run "gcloud compute ssh $VM_NAME --zone=$VM_ZONE --project=$GCP_PROJECT --comman
 log "Parando VM $VM_NAME..."
 run "gcloud compute instances stop $VM_NAME --zone=$VM_ZONE --project=$GCP_PROJECT"
 
-# ── 3. IP efímera: se libera sola. Si hay IP estática, liberar salvo --keep-ip ─
-if [ -n "$IP" ]; then
-  # IP dada explícitamente: intentar liberar si es estática
-  if ! $KEEP_IP; then
-    if gcloud compute addresses describe "$IP_NAME" --region="$VM_ZONE" --project="$GCP_PROJECT" >/dev/null 2>&1; then
-      log "Liberando IP estática $IP_NAME..."
-      run "gcloud compute addresses delete $IP_NAME --region=$VM_ZONE --project=$GCP_PROJECT --quiet"
-    else
-      log "IP efímera: se libera sola al parar la VM. Nada que hacer."
-    fi
-  else
-    log "--keep-ip: IP conservada (coste ~\$7/mes si la VM está parada)."
-  fi
+# ── 3. IP estática keycloak-ip (reservada = cobra ~$7/mes con la VM parada) ─
+# La reserva es regional (us-central1), no de zona. Se desconecta de la VM y se libera;
+# al subir, la VM recibe una IP efímera y net-sync la publica en DuckDNS y Atlas.
+REGION="${VM_ZONE%-*}"
+if $KEEP_IP; then
+  log "--keep-ip: IP estática conservada (coste ~\$7/mes con la VM parada)."
+elif gcloud compute addresses describe "$IP_NAME" --region="$REGION" --project="$GCP_PROJECT" >/dev/null 2>&1; then
+  log "Liberando IP estática $IP_NAME (se desconecta de $VM_NAME y se borra la reserva)..."
+  run "gcloud compute instances delete-access-config $VM_NAME --access-config-name=external-nat --zone=$VM_ZONE --project=$GCP_PROJECT || true"
+  run "gcloud compute addresses delete $IP_NAME --region=$REGION --project=$GCP_PROJECT --quiet"
 else
-  # Sin IP explícita: comprobar si existe keycloak-ip estática
-  if ! $KEEP_IP && gcloud compute addresses describe "$IP_NAME" --region="$VM_ZONE" --project="$GCP_PROJECT" >/dev/null 2>&1; then
-    log "Liberando IP estática $IP_NAME..."
-    run "gcloud compute addresses delete $IP_NAME --region=$VM_ZONE --project=$GCP_PROJECT --quiet"
-  else
-    log "IP efímera: se libera sola al parar la VM. Nada que hacer."
-  fi
+  log "No hay IP estática $IP_NAME: nada que liberar."
 fi
 
 # ── 4. Eliminar entrada gestionada de Atlas (la efímera) ─────────────────────
