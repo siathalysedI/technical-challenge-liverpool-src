@@ -1,0 +1,141 @@
+{
+  "realm": "liverpool",
+  "enabled": true,
+  "displayName": "Liverpool Challenge",
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "loginTheme": "keycloak",
+  "accountTheme": "keycloak",
+  "adminTheme": "keycloak",
+  "emailTheme": "keycloak",
+  "accessTokenLifespan": 900,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "roles": {
+    "realm": [
+      {
+        "name": "admin",
+        "description": "Administrador del sistema"
+      },
+      {
+        "name": "operador",
+        "description": "Opera pedidos (lectura y escritura)"
+      },
+      {
+        "name": "lector",
+        "description": "Solo lectura de pedidos"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "pedidos-frontend",
+      "name": "Pedidos Frontend",
+      "description": "SPA p\u00fablica con PKCE",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": true,
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "https://*.run.app/*"
+      ],
+      "webOrigins": [
+        "+"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "http://localhost:5173/*,https://*.run.app/*"
+      }
+    },
+    {
+      "clientId": "pedidos-backend",
+      "name": "Pedidos Backend",
+      "description": "API que valida tokens (bearer-only)",
+      "enabled": true,
+      "publicClient": false,
+      "bearerOnly": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false
+    }
+  ],
+  "clientScopes": [
+    {
+      "name": "pedidos:read",
+      "description": "Lectura de pedidos",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    },
+    {
+      "name": "pedidos:write",
+      "description": "Escritura de pedidos",
+      "protocol": "openid-connect",
+      "attributes": {
+        "include.in.token.scope": "true",
+        "display.on.consent.screen": "false"
+      }
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "email": "admin@liverpool.local",
+      "firstName": "Admin",
+      "lastName": "Liverpool",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${env.KC_ADMIN_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "admin",
+        "pedidos:read",
+        "pedidos:write"
+      ]
+    },
+    {
+      "username": "operador",
+      "enabled": true,
+      "email": "operador@liverpool.local",
+      "firstName": "Operador",
+      "lastName": "Liverpool",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${env.KC_OPERADOR_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "operador",
+        "pedidos:read",
+        "pedidos:write"
+      ]
+    },
+    {
+      "username": "lector",
+      "enabled": true,
+      "email": "lector@liverpool.local",
+      "firstName": "Lector",
+      "lastName": "Liverpool",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "${env.KC_LECTOR_PASSWORD}",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "lector",
+        "pedidos:read"
+      ]
+    }
+  ]
+}
