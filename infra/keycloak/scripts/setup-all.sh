@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # setup-all.sh — Automatiza TODO el setup de Keycloak en GCE
-# Uso: ./setup-all.sh --secrets=generate|existing [--skip-vm] [--skip-certbot] [--skip-realm]
-#   generate: 1ª ejecución, crea ~/.config/liverpool-keycloak/secrets.env con valores aleatorios.
-#   existing: usa el secrets.env que ya editaste (no regenera nada).
-# Requisitos: gcloud CLI autenticado, proyecto liverpool-princ-eng-exam
+# Uso: ./setup-all.sh [--secrets=file|file-generate|gsm] [--realm-mode=rotate|recreate|none]
+#                     [--skip-vm] [--skip-certbot] [--skip-realm]
+#   file-generate: 1ª ejecución, crea ~/.config/liverpool-keycloak/secrets.env (default).
+#   file:          usa el secrets.env que ya editaste (no regenera nada).
+#   gsm:           lee las contraseñas de Secret Manager; la VM no recibe .env.
+#   rotate / recreate / none: qué hacer con el realm liverpool ya vivo (default: none).
+# Sin flags, los valores salen de config/keycloak-config.yaml; el flag siempre gana.
+# Requisitos: gcloud CLI autenticado, yq, proyecto liverpool-princ-eng-exam
 set -euo pipefail
 
 # ── Configuración ──────────────────────────────────────────────
@@ -31,9 +35,11 @@ SKIP_VM=false
 SKIP_CERTBOT=false
 SKIP_REALM=false
 SECRETS_MODE=""
+REALM_MODE=""
 for arg in "$@"; do
   case $arg in
     --secrets=*) SECRETS_MODE="${arg#--secrets=}" ;;
+    --realm-mode=*) REALM_MODE="${arg#--realm-mode=}" ;;
     --skip-vm) SKIP_VM=true ;;
     --skip-certbot) SKIP_CERTBOT=true ;;
     --skip-realm) SKIP_REALM=true ;;
@@ -41,10 +47,26 @@ for arg in "$@"; do
   esac
 done
 
-[ -n "$SECRETS_MODE" ] || { echo 'Falta --secrets=generate|existing'; exit 1; }
+# ── Selectores: flag CLI > config/keycloak-config.yaml > default ─
+CONFIG_FILE="$KEYCLOAK_DIR_LOCAL/config/keycloak-config.yaml"
+command -v yq >/dev/null 2>&1 || { echo "ERROR: falta yq para leer $CONFIG_FILE (brew install yq)"; exit 1; }
+[ -f "$CONFIG_FILE" ] || { echo "ERROR: no existe $CONFIG_FILE"; exit 1; }
+cfg() { yq -r ".$1 // \"\"" "$CONFIG_FILE"; }
+SECRETS_MODE="${SECRETS_MODE:-$(cfg secrets.mode)}"
+SECRETS_MODE="${SECRETS_MODE:-file-generate}"
+REALM_MODE="${REALM_MODE:-$(cfg realm.mode)}"
+REALM_MODE="${REALM_MODE:-none}"
+export SECRETS_GSM_PROJECT="${SECRETS_GSM_PROJECT:-$(cfg secrets.gsmProject)}"
+export SECRETS_GSM_PREFIX="${SECRETS_GSM_PREFIX:-$(cfg secrets.gsmPrefix)}"
+case "$REALM_MODE" in
+  rotate|recreate|none) ;;
+  *) echo "ERROR: modo de realm inválido: '$REALM_MODE' (rotate, recreate o none)"; exit 1 ;;
+esac
+
 # shellcheck source=secrets.sh
 . "$SCRIPT_DIR/secrets.sh"
 secrets_prepare "$SECRETS_MODE"
+export SECRETS_DELIVERY
 
 # ── Helpers ────────────────────────────────────────────────────
 log() { echo "[$(date +%H:%M:%S)] $*"; }
@@ -121,11 +143,33 @@ gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="
 " 2>&1 | tail -5
 
 # ── Paso 5: Copiar archivos a la VM ───────────────────────────
-log "=== PASO 5: Copiar archivos a VM ==="
-gcloud compute scp --recurse "$KEYCLOAK_DIR_LOCAL/docker-compose.yml" "$KEYCLOAK_DIR_LOCAL/realm.json" \
+log "=== PASO 5: Copiar archivos a VM (secretos: $SECRETS_DELIVERY) ==="
+gcloud compute scp "$KEYCLOAK_DIR_LOCAL/docker-compose.yml" "$KEYCLOAK_DIR_LOCAL/realm.json" \
   "$VM_NAME:$KEYCLOAK_DIR/" --zone="$ZONE" --project="$PROJECT" 2>&1 | tail -3
-# .env con las contraseñas: viaja por stdin de SSH, nunca como archivo temporal ni en la línea de comandos
-printf '%s\n' "KC_HOSTNAME=$DUCKDNS_DOMAIN" "KC_ADMIN_PASSWORD=$KC_ADMIN_PASSWORD" "KC_OPERADOR_PASSWORD=$KC_OPERADOR_PASSWORD" "KC_LECTOR_PASSWORD=$KC_LECTOR_PASSWORD" "KC_DB_PASSWORD=$KC_DB_PASSWORD" | gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="umask 077; cat > $KEYCLOAK_DIR/.env" 2>&1 | tail -3
+# El compose monta ./scripts/render-realm.sh dentro del contenedor; debe existir antes del up
+gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="mkdir -p $KEYCLOAK_DIR/scripts" 2>&1 | tail -1
+gcloud compute scp "$SCRIPT_DIR/render-realm.sh" \
+  "$VM_NAME:$KEYCLOAK_DIR/scripts/" --zone="$ZONE" --project="$PROJECT" 2>&1 | tail -3
+
+if [ "$SECRETS_DELIVERY" = "env-file" ]; then
+  # .env con las contraseñas: viaja por stdin de SSH, nunca como archivo temporal ni en la línea de comandos
+  printf '%s\n' "KC_HOSTNAME=$DUCKDNS_DOMAIN" "KC_ADMIN_PASSWORD=$KC_ADMIN_PASSWORD" "KC_OPERADOR_PASSWORD=$KC_OPERADOR_PASSWORD" "KC_LECTOR_PASSWORD=$KC_LECTOR_PASSWORD" "KC_DB_PASSWORD=$KC_DB_PASSWORD" | gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="umask 077; cat > $KEYCLOAK_DIR/.env" 2>&1 | tail -3
+  env_mode=$(gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="stat -c '%a' $KEYCLOAK_DIR/.env" 2>/dev/null | tr -d '[:space:]' || true)
+  [ "$env_mode" = "600" ] || fail "$KEYCLOAK_DIR/.env quedó con permisos '$env_mode' (se esperaba 600)"
+  log ".env en la VM con permisos 600"
+else
+  # Sin .env: la VM lee los secretos de Secret Manager en cada arranque.
+  gcloud compute scp "$SCRIPT_DIR/vm-env-from-gsm.sh" "$VM_NAME:$KEYCLOAK_DIR/" --zone="$ZONE" --project="$PROJECT" 2>&1 | tail -3
+  stale=$(gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="
+    if [ -f $KEYCLOAK_DIR/.env ]; then
+      mv $KEYCLOAK_DIR/.env $KEYCLOAK_DIR/.env.bak.$(date +%Y%m%d%H%M%S) && ls $KEYCLOAK_DIR/.env.bak.* | tail -1
+    fi
+  " 2>/dev/null | tail -1) || true
+  if [ -n "$stale" ]; then
+    log "AVISO: había un .env previo en la VM, se conservó como $stale"
+  fi
+fi
+
 gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="
   sudo mkdir -p $KEYCLOAK_DIR/certs
   sudo chown -R \$USER:\$USER $KEYCLOAK_DIR
@@ -162,11 +206,12 @@ fi
 
 # ── Paso 7: Levantar Keycloak ──────────────────────────────────
 log "=== PASO 7: Levantar Keycloak (primer arranque ~440s) ==="
-gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="
-  cd $KEYCLOAK_DIR
-  docker compose up -d
-  echo 'Containers iniciados'
-" 2>&1 | tail -5
+if [ "$SECRETS_DELIVERY" = "env-file" ]; then
+  START_CMD="cd $KEYCLOAK_DIR && docker compose up -d --force-recreate"
+else
+  START_CMD="bash $KEYCLOAK_DIR/vm-env-from-gsm.sh 'cd $KEYCLOAK_DIR && docker compose up -d --force-recreate'"
+fi
+gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="$START_CMD" 2>&1 | tail -5
 
 # ── Paso 8: Esperar a que Keycloak esté listo ─────────────────
 log "=== PASO 8: Esperando Keycloak (max ${FIRST_BOOT_TIMEOUT}s) ==="
@@ -200,21 +245,34 @@ gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="
   curl -sS https://${DUCKDNS_DOMAIN}/realms/liverpool | python3 -c 'import json,sys; d=json.load(sys.stdin); print(\"public_key present:\", \"public_key\" in d)'
 " 2>&1 | tail -15
 
-# Admin token
-gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$PROJECT" --command="
-  . $KEYCLOAK_DIR/.env
-  TOKEN=\$(curl -sS -X POST https://${DUCKDNS_DOMAIN}/realms/master/protocol/openid-connect/token -d 'client_id=admin-cli' -d 'username=admin' -d "password=\$KC_ADMIN_PASSWORD" -d 'grant_type=password' | python3 -c 'import json,sys;print(json.load(sys.stdin).get(\"access_token\",\"\"))')
-  if [ -z \"\$TOKEN\" ]; then echo 'FAIL: no admin token'; exit 1; fi
-  echo \"Admin token OK (len=\${#TOKEN})\"
-  echo '--- Users ---'
-  curl -sS -H \"Authorization: Bearer \$TOKEN\" https://${DUCKDNS_DOMAIN}/admin/realms/liverpool/users | python3 -c 'import json,sys; [print(u[\"username\"]) for u in json.load(sys.stdin)]'
-  echo '--- Clients ---'
-  curl -sS -H \"Authorization: Bearer \$TOKEN\" https://${DUCKDNS_DOMAIN}/admin/realms/liverpool/clients | python3 -c 'import json,sys; [print(c[\"clientId\"]) for c in json.load(sys.stdin) if \"pedidos\" in c[\"clientId\"]]'
-" 2>&1 | tail -15
+# Admin token (desde local: igual con .env en la VM que con Secret Manager)
+log "--- Admin token y recursos del realm ---"
+TOKEN=$(printf '%s' "$KC_ADMIN_PASSWORD" | python3 -c 'import sys,urllib.parse
+print(urllib.parse.urlencode({"client_id":"admin-cli","username":"admin","password":sys.stdin.read(),"grant_type":"password"}))' \
+  | curl -sS -X POST -H 'Content-Type: application/x-www-form-urlencoded' -d @- "https://${DUCKDNS_DOMAIN}/realms/master/protocol/openid-connect/token" \
+  | python3 -c 'import json,sys; print(json.load(sys.stdin).get("access_token",""))')
+[ -n "$TOKEN" ] || fail "no se obtuvo token de admin en https://${DUCKDNS_DOMAIN}"
+log "Admin token OK (len=${#TOKEN})"
+echo '--- Users ---'
+curl -sS -H "Authorization: Bearer $TOKEN" "https://${DUCKDNS_DOMAIN}/admin/realms/liverpool/users" | python3 -c 'import json,sys; [print(u["username"]) for u in json.load(sys.stdin)]'
+echo '--- Clients ---'
+curl -sS -H "Authorization: Bearer $TOKEN" "https://${DUCKDNS_DOMAIN}/admin/realms/liverpool/clients" | python3 -c 'import json,sys; [print(c["clientId"]) for c in json.load(sys.stdin) if "pedidos" in c["clientId"]]'
+
+# ── Paso 10: Modo de realm ────────────────────────────────────
+if [ "$SKIP_REALM" = true ]; then
+  log "=== PASO 10: Realm omitido (--skip-realm) ==="
+else
+  log "=== PASO 10: Realm liverpool (modo $REALM_MODE) ==="
+  "$SCRIPT_DIR/realm-apply.sh" --mode="$REALM_MODE" --host="$DUCKDNS_DOMAIN"
+fi
 
 log "=== SETUP COMPLETO ==="
 log "Keycloak URL: https://${DUCKDNS_DOMAIN}"
-log "Admin panel: https://${DUCKDNS_DOMAIN}/admin/ (usuario admin; contraseña en $SECRETS_FILE)"
+if [ "$SECRETS_DELIVERY" = "env-file" ]; then
+  log "Admin panel: https://${DUCKDNS_DOMAIN}/admin/ (usuario admin; contraseña en $SECRETS_FILE)"
+else
+  log "Admin panel: https://${DUCKDNS_DOMAIN}/admin/ (usuario admin; contraseña en Secret Manager, proyecto $SECRETS_GSM_PROJECT)"
+fi
 log "Realm: liverpool"
 log "OIDC issuer: https://${DUCKDNS_DOMAIN}/realms/liverpool"
 log "JWKS: https://${DUCKDNS_DOMAIN}/realms/liverpool/protocol/openid-connect/certs"

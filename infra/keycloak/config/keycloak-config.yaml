@@ -7,6 +7,7 @@ realm:
   name: liverpool
   displayName: "Liverpool Challenge"
   enabled: true
+  mode: none                 # rotate | recreate | none — qué hacer con el realm ya vivo
 
 clients:
   - clientId: pedidos-frontend
@@ -95,3 +96,10 @@ timeouts:
   subsequentBoot: 131
   readyCheckInterval: 10
   maxWait: 500
+
+# Selectores de ejecución (los flags CLI tienen precedencia sobre este archivo)
+secrets:
+  mode: file-generate        # file | file-generate | gsm
+  gsmProject: liverpool-princ-eng-exam
+  gsmPrefix: ""
+

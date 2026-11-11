@@ -15,6 +15,9 @@ services:
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.0
+    # El realm se renderiza dentro del contenedor: Keycloak no resuelve ${env.*}
+    # en el JSON, y así las contraseñas no se escriben en el host.
+    entrypoint: ["/bin/sh", "/opt/keycloak/render-realm.sh"]
     command:
       - start
       - --import-realm
@@ -33,6 +36,7 @@ services:
       KC_DB_PASSWORD: ${KC_DB_PASSWORD}
       KC_HOSTNAME: ${KC_HOSTNAME}
       # Usadas por realm.json al importar (${env.X}); vienen de /opt/keycloak/.env
+      KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
       KC_OPERADOR_PASSWORD: ${KC_OPERADOR_PASSWORD}
       KC_LECTOR_PASSWORD: ${KC_LECTOR_PASSWORD}
     ports:
@@ -40,7 +44,8 @@ services:
       - "8080:8080"
       - "127.0.0.1:9000:9000"
     volumes:
-      - ./realm.json:/opt/keycloak/data/import/realm.json:ro
+      - ./realm.json:/opt/keycloak/realm-template.json:ro
+      - ./scripts/render-realm.sh:/opt/keycloak/render-realm.sh:ro
       - ./certs:/opt/keycloak/certs:ro
     depends_on:
       - postgres
