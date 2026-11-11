@@ -104,4 +104,4 @@ if $RELEASE_NAT; then
   run "gcloud compute routers nats delete $NAT_NAME --router=$NAT_ROUTER --region=$NAT_REGION --project=$GCP_PROJECT --quiet"
 fi
 
-log "Stack bajado. Coste estimado: ~\$3/mes (disco + NAT)."
+if $DRY_RUN; then log "Dry-run terminado: nada se ha tocado."; else log "Stack bajado. Coste estimado: ~\$3/mes (disco + NAT)."; fi

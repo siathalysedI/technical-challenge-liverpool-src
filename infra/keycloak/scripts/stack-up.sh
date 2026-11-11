@@ -79,7 +79,13 @@ if ! $DRY_RUN; then sleep 30; fi
 
 # ── 7. Arrancar Keycloak ─────────────────────────────────────────────────────
 log "Arrancando Keycloak (vm-env-from-gsm.sh)..."
-run "gcloud compute ssh $VM_NAME --zone=$ZONE --project=$GCP_PROJECT --command='cd $COMPOSE_DIR && bash vm-env-from-gsm.sh && docker compose up -d'"
+# vm-env-from-gsm.sh exige el comando como argumento: carga el entorno y lo ejecuta en el mismo proceso.
+if $DRY_RUN; then
+  echo "[dry-run] gcloud compute ssh $VM_NAME ... bash $COMPOSE_DIR/vm-env-from-gsm.sh 'cd $COMPOSE_DIR && docker compose up -d'" >&2
+else
+  gcloud compute ssh "$VM_NAME" --zone="$ZONE" --project="$GCP_PROJECT" \
+    --command="bash $COMPOSE_DIR/vm-env-from-gsm.sh 'cd $COMPOSE_DIR && docker compose up -d'"
+fi
 
 # ── 8. Esperar readiness ─────────────────────────────────────────────────────
 log "Esperando readiness (max 500s)..."
@@ -117,4 +123,4 @@ fi
 if [ "$FAIL" -ne 0 ]; then
   fail "Verificación fallida. Revisar logs."
 fi
-log "Stack arriba y verificado."
+if $DRY_RUN; then log "Dry-run terminado: nada se ha tocado."; else log "Stack arriba y verificado."; fi
