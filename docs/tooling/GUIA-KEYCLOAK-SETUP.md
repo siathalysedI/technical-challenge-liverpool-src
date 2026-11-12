@@ -42,3 +42,15 @@ La migración a Workload Identity Federation (WIF) queda para la propuesta de ci
 - Al **bajar** (`stack-down.sh`): la VM se para y la reserva estática `keycloak-ip` se desconecta y se libera (reservada parada cobra ~$7/mes). La reserva se puede recrear; la VM no se borra.
 - Al **subir** (`stack-up.sh`): si la VM no tiene IP externa, `net-sync.sh` le añade un acceso efímero (`external-nat`), y publica esa IP en DuckDNS y Atlas.
 - Las entradas de Atlas que no son gestionadas (NAT estático, etc.) no se tocan: solo se añade y quita la entrada `keycloak-vm (auto)`.
+
+## Orden de `stack-up.sh` (corregido)
+
+1. Preflight de allowlist SSH: si la IP pública de tu equipo no está en `network.sshAllowedCidrs`, la añade con `firewall-ssh-ip.sh add`.
+2. Arranca la VM y obtiene su IP **sin publicarla**.
+3. Preflight SSH con reintentos. Si SSH falla, **no** se toca DuckDNS ni Atlas.
+4. Publica la IP en DuckDNS y Atlas.
+5. Arranca Keycloak con `vm-env-from-gsm.sh` y verifica discovery, JWKS y TLS.
+
+## Editar la allowlist SSH
+
+`firewall-ssh-ip.sh add|remove <CIDR>` edita solo la línea de la lista en `keycloak-config.yaml`, sin reformatear el archivo, y reaplica la regla de GCP.

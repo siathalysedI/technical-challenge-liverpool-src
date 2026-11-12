@@ -56,24 +56,53 @@ cmd_apply() {
   log "OK"
 }
 
+# Edita SOLO la lista network.sshAllowedCidrs como texto: no reformatea el YAML (yq -i sí lo hace).
+cfg_edit() {
+  local op="$1" cidr="${2:-}"
+  python3 - "$CONFIG_FILE" "$op" "$cidr" <<'PYEDIT'
+import sys
+path, op, cidr = sys.argv[1], sys.argv[2], sys.argv[3]
+lines = open(path, encoding="utf-8").read().split("\n")
+start = next((i for i, l in enumerate(lines) if l == "  sshAllowedCidrs:"), None)
+if start is None:
+    sys.exit("no existe network.sshAllowedCidrs en el config")
+end = start + 1
+while end < len(lines) and lines[end].startswith("    - "):
+    end += 1
+items = [l[len("    - "):].strip() for l in lines[start + 1:end]]
+if op == "add":
+    if cidr in items:
+        sys.exit(0)
+    new = lines[start + 1:end] + ["    - " + cidr]
+elif op == "remove":
+    if cidr not in items:
+        sys.exit(0)
+    if len(items) == 1:
+        sys.exit("no se puede dejar la lista vacía")
+    new = [l for l in lines[start + 1:end] if l[len("    - "):].strip() != cidr]
+elif op == "reset":
+    new = ["    - 79.127.229.47/32"]
+else:
+    sys.exit("operación desconocida: " + op)
+lines[start + 1:end] = new
+open(path, "w", encoding="utf-8").write("\n".join(lines))
+PYEDIT
+}
+
 cmd_add() {
   local cidr="$1"
   [ -z "$cidr" ] && fail "falta CIDR"
   # Añadir al config si no existe
-  if ! yq -r '.network.sshAllowedCidrs[]' "$CONFIG_FILE" | grep -qx "$cidr"; then
-    yq -i ".network.sshAllowedCidrs += [\"$cidr\"]" "$CONFIG_FILE"
-    log "Añadido $cidr al config"
-  else
-    log "$cidr ya estaba en el config"
-  fi
+  cfg_edit add "$cidr"
+  log "$cidr en el config"
   cmd_apply
 }
 
 cmd_remove() {
   local cidr="$1"
   [ -z "$cidr" ] && fail "falta CIDR"
-  yq -i "del(.network.sshAllowedCidrs[] | select(. == \"$cidr\"))" "$CONFIG_FILE"
-  log "Eliminado $cidr del config"
+  cfg_edit remove "$cidr"
+  log "$cidr fuera del config"
   cmd_apply
 }
 
@@ -106,7 +135,7 @@ cmd_list() {
 
 cmd_reset() {
   # Restaurar config al valor por defecto
-  yq -i '.network.sshAllowedCidrs = ["79.127.229.47/32"]' "$CONFIG_FILE"
+  cfg_edit reset
   log "Config restaurado a 79.127.229.47/32"
   cmd_apply
 }
