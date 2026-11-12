@@ -45,8 +45,27 @@ run() {
 }
 
 # ── 1. Parar contenedores en la VM ───────────────────────────────────────────
-log "Parando contenedores en la VM..."
-run "gcloud compute ssh $VM_NAME --zone=$VM_ZONE --project=$GCP_PROJECT --command='cd $COMPOSE_DIR && docker compose stop' 2>/dev/null || true"
+# Parada ordenada de Keycloak y Postgres. Antes se ocultaba el error (2>/dev/null || true)
+# y no se comprobaba nada. Ahora: se comprueba con `docker compose ps` que no queda nada corriendo.
+log "Parando contenedores en la VM (docker compose stop)..."
+if $DRY_RUN; then
+  echo "[dry-run] gcloud compute ssh $VM_NAME ... docker compose stop; docker compose ps" >&2
+  CONTAINERS_STOPPED="dry-run"
+else
+  CONTAINERS_STOPPED="unknown"
+  if gcloud compute ssh "$VM_NAME" --zone="$VM_ZONE" --project="$GCP_PROJECT" \
+       --command="cd $COMPOSE_DIR && docker compose stop --timeout 60 && docker compose ps --format '{{.Service}} {{.State}}'" > /tmp/liverpool-stack-down-compose.txt 2>&1; then
+    if grep -q 'running' /tmp/liverpool-stack-down-compose.txt; then
+      CONTAINERS_STOPPED="no"
+      log "AVISO: quedan contenedores en estado running:"; grep 'running' /tmp/liverpool-stack-down-compose.txt >&2
+    else
+      CONTAINERS_STOPPED="yes"
+      log "Contenedores parados (verificado con docker compose ps)."
+    fi
+  else
+    log "AVISO: no se pudo conectar por SSH para parar los contenedores. La VM se apagará sin parada ordenada."
+  fi
+fi
 
 # ── 2. Parar la VM ───────────────────────────────────────────────────────────
 log "Parando VM $VM_NAME..."
@@ -92,4 +111,4 @@ if $RELEASE_NAT; then
   run "gcloud compute routers nats delete $NAT_NAME --router=$NAT_ROUTER --region=$NAT_REGION --project=$GCP_PROJECT --quiet"
 fi
 
-if $DRY_RUN; then log "Dry-run terminado: nada se ha tocado."; else log "Stack bajado. Coste estimado: ~\$3/mes (disco + NAT)."; fi
+if $DRY_RUN; then log "Dry-run terminado: nada se ha tocado."; else log "Keycloak contenedores parados (verificado): ${CONTAINERS_STOPPED}. Stack bajado. Coste estimado: ~\$3/mes (disco + NAT)."; fi
