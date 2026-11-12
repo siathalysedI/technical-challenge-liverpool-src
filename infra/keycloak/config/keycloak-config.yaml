@@ -111,6 +111,7 @@ network:
   # Rangos autorizados a SSH en la VM. El primero es el del owner.
   sshAllowedCidrs:
     - 79.127.229.47/32
+    - 188.241.176.134/32
   # Publicación DNS (DuckDNS). El token vive en Secret Manager o en $DUCKDNS_TOKEN.
   duckdns:
     subdomain: postings-challenges-liverpool-keycloak

@@ -58,7 +58,7 @@ fi
 log ""
 
 log "── Cloud Run ───────────────────────────────────────"
-for svc in pedidos-frontend pedidos-backend pedidos-gateway; do
+for svc in diag-mongo pedidos-frontend pedidos-service; do
   CR_STATUS="$(gcloud run services describe "$svc" --region=us-central1 --project="$GCP_PROJECT" --format='value(status.conditions[0].status)' 2>/dev/null || echo "N/A")"
   log "  $svc: $CR_STATUS"
 done
