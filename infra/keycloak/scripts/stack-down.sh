@@ -111,4 +111,10 @@ if $RELEASE_NAT; then
   run "gcloud compute routers nats delete $NAT_NAME --router=$NAT_ROUTER --region=$NAT_REGION --project=$GCP_PROJECT --quiet"
 fi
 
-if $DRY_RUN; then log "Dry-run terminado: nada se ha tocado."; else log "Keycloak contenedores parados (verificado): ${CONTAINERS_STOPPED}. Stack bajado. Coste estimado: ~\$3/mes (disco + NAT)."; fi
+case "$CONTAINERS_STOPPED" in
+  yes)     CONT_MSG="Keycloak containers stopped (verified)" ;;
+  no)      CONT_MSG="Keycloak containers STILL RUNNING (not stopped)" ;;
+  unknown) CONT_MSG="Keycloak containers NOT verified (SSH unavailable)" ;;
+  *)       CONT_MSG="dry-run" ;;
+esac
+if $DRY_RUN; then log "Dry-run terminado: nada se ha tocado."; else log "${CONT_MSG}. VM stopped. Coste estimado: ~\$3/mes (disco + NAT)."; fi
