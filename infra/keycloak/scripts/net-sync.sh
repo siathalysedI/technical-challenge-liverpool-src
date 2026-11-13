@@ -49,7 +49,7 @@ DUCKDNS_TOKEN_SECRET="$(cfg network.duckdns.tokenSecret)"
 DUCKDNS_TOKEN_SECRET="${DUCKDNS_TOKEN_SECRET:-duckdns-token}"
 ATLAS_PROJECT_ID_CFG="$(cfg network.atlas.projectId)"
 MANAGED_COMMENTS="$(cfg network.atlas.managedComments[])"
-[ -z "$MANAGED_COMMENTS" ] && MANAGED_COMMENTS=$'keycloak-vm (auto)\nowner-laptop (auto)'
+[ -z "$MANAGED_COMMENTS" ] && MANAGED_COMMENTS=$'keycloak-vm (auto)\nowner-laptop (auto)\ncloud-run-nat (auto)'
 
 GCP_PROJECT="liverpool-princ-eng-exam"
 VM_NAME="keycloak-vm"
@@ -78,6 +78,11 @@ if [ -z "$IP" ]; then
 fi
 [ -n "$IP" ] || fail "no se pudo resolver la IP (VM parada? usa --ensure-vm)"
 log "IP resuelta: $IP"
+
+# IP de salida de Cloud Run (Cloud NAT estático de pedidos-nat-ip).
+NAT_IP=""
+NAT_IP="$(gcloud compute addresses describe pedidos-nat-ip --region=us-central1 --project="$GCP_PROJECT" --format='value(address)' 2>/dev/null || true)"
+if [ -n "$NAT_IP" ]; then log "NAT IP resuelta: $NAT_IP"; else log "AVISO: no se pudo resolver pedidos-nat-ip. Se salta cloud-run-nat."; fi
 
 # ── 2. DuckDNS ────────────────────────────────────────────────────────────────
 DUCKDNS_STATUS="SKIPPED"
@@ -148,6 +153,11 @@ if $DO_ATLAS; then
         if $OWNER_IP; then
           log "Añadiendo IP del portátil (owner-laptop (auto))"
           atlas accessLists create --currentIp --type ipAddress --comment "owner-laptop (auto)" --projectId "$PID" -o json >&2 2>&1 || log "AVISO: create portátil falló (puede que ya exista)"
+        fi
+        # Cloud Run (NAT estático)
+        if [ -n "$NAT_IP" ]; then
+          log "Añadiendo $NAT_IP/32 (cloud-run-nat (auto))"
+          atlas accessLists create "$NAT_IP/32" --type cidrBlock --comment "cloud-run-nat (auto)" --projectId "$PID" -o json >&2 2>&1 || log "AVISO: create NAT falló (puede que ya exista)"
         fi
         ATLAS_STATUS="OK"
       fi

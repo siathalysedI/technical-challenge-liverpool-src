@@ -121,6 +121,7 @@ network:
     managedComments:
       - keycloak-vm (auto)
       - owner-laptop (auto)
+      - cloud-run-nat (auto)
     # projectId tiene precedencia sobre el del perfil del CLI si se rellena.
     projectId: ""
 
