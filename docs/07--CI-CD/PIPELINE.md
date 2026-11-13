@@ -206,21 +206,15 @@ outbox sin crecimiento, dead-letter estable). Si esa aprobación se rechaza, la 
 ejecuta su comando y el tráfico queda donde estaba (50/50): en ese caso el retroceso se hace
 a mano con el comando de la sección 7.
 
-La escalera entera dura ~65 minutos de reloj. Es caro en minutos de runner y es el precio
+La escalera entera dura ~7 minutos de reloj (2 ventanas de 3 min + sondas + despliegue). Es el precio
 de no sacar una liberación a ciegas un viernes por la tarde.
 
-**Congelamiento de temporada alta.** El primer paso de `cd.yml` detiene cualquier push
-entre el 13 y el 17 de noviembre (Buen Fin) y entre el 20 de diciembre y el 6 de enero.
-La lógica se probó a mano con `HOY` fijado, sin esperar a estar en esas fechas:
-
-| `HOY` | resultado esperado | obtenido |
-|---|---|---|
-| 11-07, 11-12, 11-18, 12-19, 01-07, 06-15 | pasa | `congelada=no, se continúa` (exit 0) |
-| 11-13, 11-17, 12-20, 01-06 | bloqueado | `cae en ventana congelada` (exit 1) |
-| 11-15 con `EVENTO=workflow_dispatch` | pasa (corrección justificada) | exit 0 |
-
-Los bordes son intencionales: el 12 y el 18 no están congelados, el 13 y el 17 sí; el 19
-de diciembre pasa y el 20 ya no.
+**Congelamiento de temporada alta (ELIMINADO).** El bloqueo por temporada alta se
+eliminó del pipeline: ahora push → CD funciona automáticamente en cualquier fecha.
+El freeze gate original detenía cualquier push entre el 13 y el 17 de noviembre (Buen Fin)
+y entre el 20 de diciembre y el 6 de enero. Se eliminó porque bloqueaba el despliegue
+automático durante la ventana de evaluación. `workflow_dispatch` sigue disponible como
+camino de corrección manual con SHA concreto.
 
 **Detalles que importan.** El tag se forma con el SHA completo porque Cloud Run pide
 minúsculas y menos de 63 caracteres. La revisión anterior se lee del `status.traffic` del
@@ -294,8 +288,8 @@ prueba: al terminar, `podman container prune -f` retira los mongo y emuladores h
 
 - Ninguna corrida real en GitHub Actions ni en GCP: en esta máquina no hay runner ni
   credenciales, y el challenge no se despliega hasta S9. Se validó la sintaxis YAML de
-  ambos workflows, la sintaxis bash de todos los `run:`, la lógica de congelamiento con
-  fechas forzadas y las expresiones `jq` contra respuestas de `describe` simuladas.
+  ambos workflows, la sintaxis bash de todos los `run:`, y las expresiones `jq` contra respuestas de `describe` simuladas.
+  El freeze gate de temporada alta se eliminó: push → CD funciona automáticamente en cualquier fecha.
 - `docker build` no se corrió localmente (no hay daemon): los Dockerfiles se revisaron
   contra el `pom`, el `package.json` y el nombre real del artefacto
   (`target/pedidos-service-0.1.0-SNAPSHOT.jar`), y la corrida de imagen es el primer

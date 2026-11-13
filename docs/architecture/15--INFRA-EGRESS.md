@@ -104,10 +104,11 @@ La mitigación aplicada es doble:
    (`application-cloud.yml` y la configuración del cliente Mongo), suficiente para
    cruzar el intervalo sin reintentos a nivel de aplicación.
 
-### Alternativa evaluada
+### Alternativa evaluada y descartada
 
-La otra opción es un conector de Serverless VPC Access, que elimina el hueco de
-raíz porque la instancia arranca con la red ya lista. Se evaluó y se descartó por
-ahora: añade unos 17 USD al mes de coste fijo, frente a la mitigación actual que
-resuelve el problema a coste cero. Queda como opción futura si el hueco dejara de
-ser tolerable (por ejemplo, con instancias que escalen a cero con frecuencia).
+La otra opción era un conector de Serverless VPC Access, que elimina el hueco de
+raíz porque la instancia arranca con la red ya lista. Se evaluó y se **descartó
+definitivamente**: añade unos 17 USD al mes de coste fijo, frente a la mitigación
+actual que resuelve el problema a coste cero. El conector no forma parte del
+requerimiento del challenge; la mitigación startup probe `/actuator/health/liveness`
++ timeout Mongo 120 s es la solución definitiva.

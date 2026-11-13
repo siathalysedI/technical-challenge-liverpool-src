@@ -9,7 +9,7 @@ export REGION=us-central1
 gcloud config set project $PROJECT_ID
 
 # Obtener URL del servicio backend
-BACKEND_URL=$(gcloud run services describe pedidos-backend --region=$REGION --format="value(status.url)")
+BACKEND_URL=$(gcloud run services describe pedidos-service --region=$REGION --format="value(status.url)")
 echo "Backend: $BACKEND_URL"
 
 # Obtener URL del servicio frontend
@@ -40,7 +40,7 @@ mongosh "mongodb+srv://<cluster>.mongodb.net/pedidos" \
   --eval "db.runCommand({ping: 1})"
 
 # Verificar desde Cloud Run (egress IP)
-gcloud run services describe pedidos-backend --region=$REGION \
+gcloud run services describe pedidos-service --region=$REGION \
   --format="value(template.metadata.annotations['run.googleapis.com/vpc-access-egress'])"
 # Debe ser: all-traffic o private-ranges-only
 ```
@@ -49,7 +49,7 @@ gcloud run services describe pedidos-backend --region=$REGION \
 
 ```bash
 # Ver configuración VPC connector
-gcloud run services describe pedidos-backend --region=$REGION \
+gcloud run services describe pedidos-service --region=$REGION \
   --format="value(template.spec.template.metadata.annotations['run.googleapis.com/vpc-access-connector'])"
 
 # Ver IP de salida (desde el servicio)
@@ -96,7 +96,7 @@ curl -s "$FRONTEND_URL" | grep -c "\.js\|\.css"
 
 ```bash
 # Ver issuer-uri configurado
-gcloud run services describe pedidos-backend --region=$REGION \
+gcloud run services describe pedidos-service --region=$REGION \
   --format="value(template.spec.template.spec.containers[0].env[])" | grep JWT
 
 # Test token (si Keycloak accesible)
@@ -119,13 +119,13 @@ k6 run --env BACKEND_URL=$BACKEND_URL script.js
 
 ```bash
 # Logs backend (últimos 100 líneas)
-gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=pedidos-backend" --limit=100 --format="json" | jq -r '.[].textPayload'
+gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=pedidos-service" --limit=100 --format="json" | jq -r '.[].textPayload'
 
 # Logs frontend
 gcloud logging read "resource.type=cloud_run_revision AND resource.labels.service_name=pedidos-frontend" --limit=50 --format="json" | jq -r '.[].textPayload'
 
 # Streaming logs en tiempo real
-gcloud logging tail "resource.type=cloud_run_revision AND resource.labels.service_name=pedidos-backend"
+gcloud logging tail "resource.type=cloud_run_revision AND resource.labels.service_name=pedidos-service"
 ```
 
 ## 9. Checklist Rápido Pre-Entrega

@@ -15,15 +15,15 @@
 | **TCP** | Simple, no requiere código app | Solo verifica que el puerto escucha; no sabe si la app está lista |
 | **HTTP** | Verifica lógica real (DB, cache, deps) | Requiere endpoint en la app; latencia añadida |
 
-**Recomendación:** HTTP a `/actuator/health` para Spring Boot.
+**Recomendación:** HTTP a `/actuator/health/liveness` para Spring Boot (startup probe).
 
 ## Configuración en Terraform (cloud-run.tf)
 
 ```hcl
-# Startup probe - HTTP a actuator health
+# Startup probe - HTTP a actuator health (liveness)
 startup_probe {
   http_get {
-    path = "/actuator/health"
+    path = "/actuator/health/liveness"
     port = 8080
   }
   initial_delay_seconds = 10
@@ -31,31 +31,9 @@ startup_probe {
   timeout_seconds       = 5
   failure_threshold     = 24  # 240s total = 24 * 10s
 }
-
-# Liveness probe - HTTP a actuator health (liveness)
-liveness_probe {
-  http_get {
-    path = "/actuator/health/liveness"
-    port = 8080
-  }
-  initial_delay_seconds = 60
-  period_seconds        = 30
-  timeout_seconds       = 5
-  failure_threshold     = 3
-}
-
-# Readiness probe - HTTP a actuator health (readiness)
-readiness_probe {
-  http_get {
-    path = "/actuator/health/readiness"
-    port = 8080
-  }
-  initial_delay_seconds = 10
-  period_seconds        = 10
-  timeout_seconds       = 5
-  failure_threshold     = 3
-}
 ```
+
+> Nota: solo se declara `startup_probe` (con path liveness). No se declaran `liveness_probe` ni `readiness_probe` separados en el terraform actual. El path liveness (`/actuator/health/liveness`) se usa como startup probe para tolerar el hueco de arranque de Direct VPC egress + Cloud NAT hacia Atlas.
 
 ## Spring Boot Actuator Config (application-cloud.yml)
 
@@ -99,7 +77,7 @@ Esto expone:
 
 ```bash
 # Ver probes configurados en Cloud Run
-gcloud run services describe pedidos-backend --region=us-central1 --format="value(template.spec.containers[0].startupProbe.httpGet.path)"
+gcloud run services describe pedidos-service --region=us-central1 --format="value(template.spec.containers[0].startupProbe.httpGet.path)"
 
 # Test endpoint directo (si acceso a red)
 curl -v https://<service-url>/actuator/health

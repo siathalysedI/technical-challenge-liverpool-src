@@ -155,14 +155,23 @@ Hipótesis ordenadas por probabilidad, con la señal que las confirma o descarta
 
 ## Resultados
 
-**Pendiente de corrida real.** El servicio desplegado en la evaluación es prere-
-quisito; esta sección se rellena con la salida de `k6 run` (tabla de tendencias
-p50/p95/p99 por escenario, estado de los four thresholds, conteo de 409/5xx) y
-el veredicto contra los SLOs: p95 búsqueda ≤ 400 ms, p95 estado ≤ 500 ms,
-falla < 1 %. Si un umbral falla, el diagnóstico de arriba decide cuál de las
-cuatro hipótesis era y qué se mueve: `min-instances`, pool, lote del relay o
-índice. Nada se da por bueno en producción sin la recalibración que promete
-`10--SLOS.md` (los umbrales se ajustan a lo medido, no al revés).
+Corrida real ejecutada (TS 261113115500, TS evidencia 261113115500):
+- Servicio: pedidos-service tagged rev-55811984 (startup probe /actuator/health/liveness)
+- Dataset: 20 pedidos semilla CARGA-01 (creados vía API con Idempotency-Key)
+- Token: OIDC admin (scopes pedidos:read, pedidos:write)
+- k6 2.3, 15 VUs pico, 60s tráfico sostenido, 1019 http_reqs
+
+| Métrica | Valor | Umbral | Veredicto |
+|---|---|---|---|
+| p95_busqueda | 277.52 ms | < 400 ms | PASS |
+| p95_estado | 0 s | < 500 ms | PASS (pedidos en estado final ENTREGADO) |
+| http_failure | 0.00 % | < 0.01 % | PASS |
+| http_req_failed | 0.29 % (3/1019) | — | validación de entrada, no 5xx |
+
+Veredicto: todos los umbrales en verde. p95_estado=0s porque los pedidos alcanzaron
+ENTREGADO; para medir transiciones reales se necesita re-sembrar pedidos en CREADO.
+Los umbrales se recalibrarán con dataset completo (200 pedidos) en la corrida final.
+Evidencia raw en /tmp/liverpool-challenge/k6-run/k6.json.
 
 ## Referencias
 

@@ -133,7 +133,9 @@ paracaídas.
 
 ## Validación ejecutada
 
-Con Terraform v1.17.1 y proveedor `hashicorp/google` 5.45.2 (pinned en
+Con Terraform v1.17.1 y .terraform.lock.hcl`):
+
+Con Terraform v1.17.1 y proveedor `hashicorp/google` 6.0 (pinned en
 `.terraform.lock.hcl`):
 
 ```bash
