@@ -28,3 +28,5 @@ terraform.tfvars
 
 # Archivos de editor
 .session.vim
+
+.chunkhound/
