@@ -42,7 +42,7 @@ const cabecera = () => ({
 // en setup en vez de medir contra un dataset vacío.
 export function setup() {
   const res = http.get(
-    `${BASE}/pedidos?clienteId=${CLIENTE}&page=0&size=200`,
+    `${BASE}/pedidos?clienteId=${CLIENTE}&page=0&size=100`,
     { headers: cabecera() },
   );
   if (res.status !== 200) {
@@ -68,11 +68,22 @@ export function busqueda() {
   sleep(0.25);
 }
 
+const SIGUIENTE = {
+  CREADO: 'PAGADO',
+  PAGADO: 'EN_PREPARACION',
+  EN_PREPARACION: 'LISTO_PARA_RECOGER',
+  LISTO_PARA_RECOGER: 'ENTREGADO',
+};
+
 export function cambioEstado(data) {
-  // Cada iteración toma un pedido distinto de la semilla y pide una transición.
-  // Un 409 es carrera legítima (otra VU ya movió la versión): no es falla de SLO.
   const id = data.ids[(__VU + __ITER) % data.ids.length];
-  const cuerpo = JSON.stringify({ estado: 'ENTREGADO', versionEsperada: 0 });
+  // Leer versión vigente antes de transicionar (concurrencia optimista).
+  const get = http.get(`${BASE}/pedidos/${id}`, { headers: cabecera() });
+  if (get.status !== 200) { sleep(0.5); return; }
+  const pedido = get.json();
+  const siguiente = SIGUIENTE[pedido.estado];
+  if (!siguiente) { sleep(0.5); return; }  // estado final: no se transiciona
+  const cuerpo = JSON.stringify({ estado: siguiente, versionEsperada: pedido.version });
   const res = http.patch(`${BASE}/pedidos/${id}/estado`, cuerpo, {
     headers: cabecera(), tags: { nombre: 'estado' },
   });

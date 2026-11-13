@@ -46,7 +46,11 @@
       "attributes": {
         "pkce.code.challenge.method": "S256",
         "post.logout.redirect.uris": "http://localhost:5173/*,https://*.run.app/*"
-      }
+      },
+      "defaultClientScopes": [
+        "pedidos:read",
+        "pedidos:write"
+      ]
     },
     {
       "clientId": "pedidos-backend",

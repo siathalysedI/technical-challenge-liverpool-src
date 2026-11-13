@@ -198,7 +198,8 @@ if [ "${K6_RUN:-0}" = "1" ] && ! $DRY_RUN; then
     -d "client_id=pedidos-frontend" \
     -d "grant_type=password" \
     -d "username=${K6_USER:-admin}" \
-    --data-urlencode "password=${KC_ADMIN_PASSWORD:-}" 2>/dev/null \
+    --data-urlencode "password=${KC_ADMIN_PASSWORD:-}" \
+    -d "scope=openid pedidos:read pedidos:write" 2>/dev/null \
     | jq -r '.access_token // empty' 2>/dev/null || true)"
   if [ -z "$K6_TOKEN" ]; then
     log "  k6: FAIL (sin token OIDC de Keycloak; revisar KC_ADMIN_PASSWORD/K6_USER)"
