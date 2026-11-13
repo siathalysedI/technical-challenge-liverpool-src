@@ -10,4 +10,11 @@ resource "google_artifact_registry_repository" "pedidos" {
   # Sin limpieza automática: el canario puede retroceder a una revisión vieja y
   # su imagen tiene que seguir existiendo. La depuración de tags es decisión del
   # owner, no del pipeline (docs/08--OPS-PERFORMANCE/TERRAFORM.md).
+
+  # Container Scanning deshabilitado: vulnerabilidades se gestionan por el owner
+  # con gcloud (vulnerability_scanning_config no existe en provider v5.45.2).
+  # Blindado aquí para que un apply futuro no lo re-habilite ($29/mes).
+  vulnerability_scanning_config {
+    enablement_config = "DISABLED"
+  }
 }
