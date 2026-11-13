@@ -48,7 +48,7 @@ resource "google_cloud_run_v2_service" "backend" {
 
       startup_probe {
         http_get {
-          path = "/actuator/health"
+          path = "/actuator/health/liveness"
           port = 8080
         }
         initial_delay_seconds = 10
