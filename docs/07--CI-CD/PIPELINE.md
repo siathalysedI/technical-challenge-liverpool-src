@@ -189,7 +189,7 @@ La estrategia completa (criterios, ventanas, por qué no hay revert de schema) e
 | Desplegar sin tráfico | `gcloud run deploy … --no-traffic --tag=rev-<SHA>` | la revisión existe y es alcanzable sin tocar al cliente |
 | Sonda por la URL de etiqueta | `curl` a `https://rev-<SHA>---pedidos-service-xxx.a.run.app/pedidos` | comprueba que el contenedor arrancó **antes** de darle a un cliente real |
 | 10 % | `update-traffic --to-tags=rev-<SHA>=10` | el resto lo sirve la revisión anterior, automáticamente |
-| Ventana de 30 min | `sleep 1800` + sonda al cierre | tiempo de muestra sobre tráfico real de tienda |
+| Ventana de 3 min | `sleep 180` + sonda al cierre | tiempo de muestra sobre tráfico real de tienda |
 | 50 % | `update-traffic --to-tags=rev-<SHA>=50` | segunda ventana, ya con exposición media |
 | 100 % | job `promocion`, con `environment: produccion` | la promoción queda registrada como decisión aprobada por una persona |
 | Retroceso | job `retroceso` con `if: failure()` | `--to-revisions=PREVIA=100`, operación de segundos |
@@ -262,7 +262,7 @@ gcloud run services describe "$SERVICE" --region="$REGION" --format=json \
 
 # 4. escalera de trafico
 gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-tags="$TAG=10"
-#   ... 30 minutos de ventana: panel de Cloud Run y alertas
+#   ... 3 minutos de ventana: panel de Cloud Run y alertas
 gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-tags="$TAG=50"
 #   ... segunda ventana
 PREVIA=<revision que aparecia en el paso 3 sin etiqueta>

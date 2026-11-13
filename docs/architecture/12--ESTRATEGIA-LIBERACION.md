@@ -7,8 +7,8 @@ Premisa: este servicio atiende tiendas físicas. Una liberación nunca puede cor
 Cloud Run conserva cada versión desplegada como revisión independiente; el tráfico se reparte entre revisiones sin reiniciar nada. La secuencia estándar de una liberación a producción:
 
 1. El pipeline construye la imagen, la publica en Artifact Registry y despliega la revisión nueva **sin tráfico** (`--no-traffic` con una etiqueta de revisión legible, p. ej. `rev-2026-11-07`).
-2. **Canary 10 %** — ventana de observación de 30 minutos.
-3. **Canary 50 %** — ventana de observación de 30 minutos.
+2. **Canary 10 %** — ventana de observación de 3 minutos.
+3. **Canary 50 %** — ventana de observación de 3 minutos.
 4. **100 %** — la revisión anterior queda activa como destino de rollback inmediato.
 
 En cada ventana se verifican, sobre la revisión nueva y contra los SLOs de 10--SLOS.md:

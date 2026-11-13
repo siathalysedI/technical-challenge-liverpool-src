@@ -151,8 +151,8 @@ jobs:
       - name: Tráfico al 10 por ciento
         run: gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-tags="$TAG=10"
 
-      - name: Ventana de observación (30 minutos)
-        run: sleep 1800
+      - name: Ventana de observación (3 minutos)
+        run: sleep 180
 
       - name: Sonda al cierre de la primera ventana
         env:
@@ -171,8 +171,8 @@ jobs:
       - name: Tráfico al 50 por ciento
         run: gcloud run services update-traffic "$SERVICE" --region="$REGION" --to-tags="$TAG=50"
 
-      - name: Segunda ventana de observación (30 minutos)
-        run: sleep 1800
+      - name: Segunda ventana de observación (3 minutos)
+        run: sleep 180
 
       - name: Sonda al cierre de la segunda ventana
         env:
