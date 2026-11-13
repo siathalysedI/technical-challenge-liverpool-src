@@ -56,6 +56,7 @@ public class SeguridadConfiguracion {
                 jwtConfigurer.decoder(jwt)));
         http.authorizeHttpRequests(registro -> registro
                 .requestMatchers("/eventos/**").permitAll()
+                .requestMatchers("/actuator/health", "/actuator/health/**", "/actuator/info").permitAll()
                 .requestMatchers(HttpMethod.GET, "/pedidos", "/pedidos/*").hasAuthority("SCOPE_pedidos:read")
                 .requestMatchers(HttpMethod.POST, "/pedidos").hasAuthority("SCOPE_pedidos:write")
                 .requestMatchers(HttpMethod.PATCH, "/pedidos/*/estado").hasAuthority("SCOPE_pedidos:write")
