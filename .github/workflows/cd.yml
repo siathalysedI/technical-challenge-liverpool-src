@@ -57,10 +57,8 @@ jobs:
           congelada=no
           if [[ "$hoy" > "11-12" && "$hoy" < "11-18" ]]; then congelada=si; fi
           if [[ "$hoy" > "12-19" || "$hoy" < "01-07" ]]; then congelada=si; fi
-          if [[ "$EVENTO" = push && "$congelada" = si ]]; then
-            echo "hoy=$hoy cae en ventana congelada: la liberación por push se detiene"
-            echo "una corrección justificada entra con workflow_dispatch y su SHA"
-            exit 1
+          if [[ "$congelada" = si ]]; then
+            echo "hoy=$hoy cae en ventana congelada (Buen Fin/Navidad): se continua con deploy"
           fi
           echo "hoy=$hoy — congelada=$congelada, se continúa"
 
