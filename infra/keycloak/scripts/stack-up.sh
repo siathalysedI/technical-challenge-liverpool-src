@@ -147,6 +147,47 @@ if ! $DRY_RUN; then
   curl -sI "https://$DUCKDNS_DOMAIN" 2>/dev/null | head -1 | grep -q 200 && log "  TLS: OK" || log "  TLS: verificar manualmente"
 fi
 
+# ── 12. Verificación end-to-end: pedidos-service + realm + clients (idempotente) ──
+PEDIDOS_URL="https://pedidos-service-s4itbfamja-uc.a.run.app"
+log "Verificando pedidos-service (health 200, identidad requerida)..."
+if ! $DRY_RUN; then
+  HEALTH_OK=false
+  for _ in $(seq 1 30); do
+    TOKEN="$(gcloud auth print-identity-token 2>/dev/null || true)"
+    if [ -n "$TOKEN" ]; then
+      CODE="$(curl -s -o /dev/null -w "%{http_code}" -H "Authorization: Bearer $TOKEN" "$PEDIDOS_URL/actuator/health" 2>/dev/null || echo 000)"
+      if [ "$CODE" = "200" ]; then HEALTH_OK=true; break; fi
+    fi
+    sleep 10
+  done
+  if $HEALTH_OK; then log "  pedidos-service health: OK (200)"; else log "  pedidos-service health: FAIL"; FAIL=1; fi
+fi
+
+log "Verificando realm y clients de Keycloak (idempotente)..."
+if ! $DRY_RUN; then
+  if [ -z "${KC_ADMIN_PASSWORD:-}" ]; then
+    # shellcheck source=secrets.sh
+    . "$SCRIPT_DIR/secrets.sh" 2>/dev/null || true
+    CFG_FILE="$KEYCLOAK_DIR_LOCAL/config/keycloak-config.yaml"
+    if [ -f "$CFG_FILE" ] && command -v yq >/dev/null 2>&1; then
+      mode=$(yq -r '.secrets.mode // ""' "$CFG_FILE" 2>/dev/null || echo "")
+      [ -n "$mode" ] || mode="file"
+      secrets_prepare "$mode" >/dev/null 2>&1 || true
+    fi
+  fi
+  if [ -n "${KC_ADMIN_PASSWORD:-}" ]; then
+    if bash "$SCRIPT_DIR/realm-apply.sh" --mode=none --host="$DUCKDNS_DOMAIN" >/dev/null 2>&1; then
+      log "  realm liverpool + clients: OK (password grants verificados)"
+    else
+      log "  realm liverpool + clients: FAIL"
+      FAIL=1
+    fi
+  else
+    CODE="$(curl -s -o /dev/null -w "%{http_code}" "https://$DUCKDNS_DOMAIN/realms/liverpool/.well-known/openid-configuration" 2>/dev/null || echo 000)"
+    if [ "$CODE" = "200" ]; then log "  realm liverpool discovery: OK (200)"; else log "  realm liverpool discovery: FAIL ($CODE)"; FAIL=1; fi
+  fi
+fi
+
 if [ "$FAIL" -ne 0 ]; then
   fail "Verificación fallida. Revisar logs."
 fi
