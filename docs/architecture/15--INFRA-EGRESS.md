@@ -80,16 +80,34 @@ de `34.123.223.126` y mantener el resto cerrado.
 
 ## Estado a esta fecha
 
-Los recursos de red —VPC, subred, router, NAT y dirección— están aplicados y
-verificados contra la API. **El servicio todavía no enruta por ellos**: la
-revisión desplegada de `pedidos-service` aún no tiene `vpc_access` en su estado
-(`terraform.tfstate` muestra la lista vacía), porque falta aplicar el cambio de
-`cloud-run.tf`. Los dos pasos que cierran la cadena son:
+La cadena está cerrada y en producción: los recursos de red —VPC, subred, router,
+NAT y dirección— están aplicados y verificados contra la API, el backend desplegado
+en Cloud Run ya declara `vpc_access` con egress directo (`ALL_TRAFFIC`), y la IP
+NAT `34.123.223.126/32` está dada de alta en la Project IP Access List de Atlas.
+Todo el tráfico saliente de `pedidos-service` pasa por el NAT y Atlas solo acepta
+conexiones desde ese `/32`.
 
-1. `terraform apply` del módulo para que la nueva revisión del backend salga por
-   el NAT.
-2. Alta del `/32` `34.123.223.126/32` en Atlas Network Access.
+### Arranque en frío y hueco de egreso
 
-Hasta que ambos ocurran, el egreso del servicio sigue por las IPs dinámicas de
-Google. Está documentado así a propósito: la red está lista, la ruta del servicio
-no.
+Con egress directo quedó documentada la única incidencia que introduce: al arrancar
+una revisión, la instancia de Cloud Run se levanta antes de que Direct VPC egress y
+Cloud NAT estén operativos, y durante ese intervalo —del orden de 30 segundos a un
+minuto— las conexiones a Atlas fallan. Es un hueco de egress de arranque en frío,
+no un problema de la red en sí.
+
+La mitigación aplicada es doble:
+
+1. La startup probe apunta a `/actuator/health/liveness` en lugar de
+   `/actuator/health`: la sonda no depende de que el pool de Mongo esté listo, así
+   la revisión no muere durante el hueco.
+2. El timeout de Mongo se amplió a 120 segundos en el perfil cloud
+   (`application-cloud.yml` y la configuración del cliente Mongo), suficiente para
+   cruzar el intervalo sin reintentos a nivel de aplicación.
+
+### Alternativa evaluada
+
+La otra opción es un conector de Serverless VPC Access, que elimina el hueco de
+raíz porque la instancia arranca con la red ya lista. Se evaluó y se descartó por
+ahora: añade unos 17 USD al mes de coste fijo, frente a la mitigación actual que
+resuelve el problema a coste cero. Queda como opción futura si el hueco dejara de
+ser tolerable (por ejemplo, con instancias que escalen a cero con frecuencia).
