@@ -188,6 +188,34 @@ if ! $DRY_RUN; then
   fi
 fi
 
+# ── 13. Carga k6 opcional dentro de la ventana (K6_RUN=1) ─────────────────────
+# La infraestructura es efímera: si se pide la carga, se corre aquí y se apaga
+# con stack-down.sh al terminar. Sin K6_RUN=1 no se ejecuta nada.
+if [ "${K6_RUN:-0}" = "1" ] && ! $DRY_RUN; then
+  REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
+  log "Ejecutando carga k6 contra pedidos-service..."
+  K6_TOKEN="$(curl -s -X POST "https://$DUCKDNS_DOMAIN/realms/liverpool/protocol/openid-connect/token" \
+    -d "client_id=pedidos-frontend" \
+    -d "grant_type=password" \
+    -d "username=${K6_USER:-admin}" \
+    --data-urlencode "password=${KC_ADMIN_PASSWORD:-}" 2>/dev/null \
+    | jq -r '.access_token // empty' 2>/dev/null || true)"
+  if [ -z "$K6_TOKEN" ]; then
+    log "  k6: FAIL (sin token OIDC de Keycloak; revisar KC_ADMIN_PASSWORD/K6_USER)"
+    FAIL=1
+  else
+    K6_OUT_DIR="${K6_OUT_DIR:-/tmp/liverpool-challenge/k6-$(date +%y%m%d%H%M%S)}"
+    mkdir -p "$K6_OUT_DIR"
+    if BASE_URL="$PEDIDOS_URL" K6_TOKEN="$K6_TOKEN" K6_CLIENTE="${K6_CLIENTE:-CARGA-01}" \
+       k6 run --out "json=$K6_OUT_DIR/k6.json" "$REPO_ROOT/k6/pedidos-carga.js"; then
+      log "  k6: OK (resultados en $K6_OUT_DIR)"
+    else
+      log "  k6: FAIL (resultados en $K6_OUT_DIR)"
+      FAIL=1
+    fi
+  fi
+fi
+
 if [ "$FAIL" -ne 0 ]; then
   fail "Verificación fallida. Revisar logs."
 fi

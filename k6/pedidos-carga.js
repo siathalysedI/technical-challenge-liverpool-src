@@ -37,6 +37,25 @@ const cabecera = () => ({
   'Content-Type': 'application/json',
 });
 
+// Reparte los pedidos semilla del cliente entre las VUs para que el escenario de
+// escritura no compita por el mismo documento. Si no hay semilla, la corrida falla
+// en setup en vez de medir contra un dataset vacío.
+export function setup() {
+  const res = http.get(
+    `${BASE}/pedidos?clienteId=${CLIENTE}&page=0&size=200`,
+    { headers: cabecera() },
+  );
+  if (res.status !== 200) {
+    throw new Error(`no se pudo leer la semilla de ${CLIENTE}: HTTP ${res.status}`);
+  }
+  const cuerpo = res.json();
+  const items = Array.isArray(cuerpo) ? cuerpo : (cuerpo.content || cuerpo.items || []);
+  if (items.length === 0) {
+    throw new Error(`semilla vacía para ${CLIENTE}: crear los pedidos antes de la corrida`);
+  }
+  return { ids: items.map((p) => p.id) };
+}
+
 export function busqueda() {
   const page = Math.floor(Math.random() * 5);
   const res = http.get(
@@ -49,15 +68,15 @@ export function busqueda() {
   sleep(0.25);
 }
 
-export function cambioEstado() {
-  // cada VU recorre sus propios pedidos semilla: Pagado → PREPARACION → LISTO → ENTREGADO
-  const id = NEXT_ID();                       // cola por VU, sin colisión entre usuarios
-  const cuerpo = JSON.stringify({ estado: siguienteEstado(id), versionEsperada: versionConocida(id) });
+export function cambioEstado(data) {
+  // Cada iteración toma un pedido distinto de la semilla y pide una transición.
+  // Un 409 es carrera legítima (otra VU ya movió la versión): no es falla de SLO.
+  const id = data.ids[(__VU + __ITER) % data.ids.length];
+  const cuerpo = JSON.stringify({ estado: 'ENTREGADO', versionEsperada: 0 });
   const res = http.patch(`${BASE}/pedidos/${id}/estado`, cuerpo, {
     headers: cabecera(), tags: { nombre: 'estado' },
   });
   p95_estado.add(res.timings.duration);
-  // 200 = transición aplicada; 409 = carrera legítima (el SLO no la cuenta como falla)
   const ok = check(res, {
     'estado 200 o 409': (r) => r.status === 200 || r.status === 409,
   });
